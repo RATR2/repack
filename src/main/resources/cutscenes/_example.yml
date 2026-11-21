@@ -32,8 +32,6 @@ events:
   - at: 60
     shake: { strength: 0.4, ticks: 30 }
     sound: { name: "minecraft:entity.generic.explode", volume: 0.6, pitch: 0.8 }
-  - at: 100
-    command: "say {player} saw it"
 
 # Other people and things in the shot, that only the player sees. Positions are measured like the camera's.
 # A mannequin (1.21.9 and newer) has a skin, a pose and something in its hand. A BetterModel model (needs the BetterModel plugin) has animations instead.
