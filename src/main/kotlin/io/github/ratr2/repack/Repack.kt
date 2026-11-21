@@ -124,6 +124,9 @@ class Repack : JavaPlugin() {
     lateinit var dimensions: io.github.ratr2.repack.dimension.Dimensions
         private set
 
+    lateinit var cutscenes: io.github.ratr2.repack.cutscene.CutsceneManager
+        private set
+
     /** Lets bukkit.yml or another world plugin use a Repack dimension by name: `generator: repack:<name>`. */
     override fun getDefaultWorldGenerator(worldName: String, id: String?): org.bukkit.generator.ChunkGenerator? =
         if (::dimensions.isInitialized && id != null) dimensions.generatorFor(id.lowercase()) else null
@@ -136,6 +139,7 @@ class Repack : JavaPlugin() {
         saveResource("guis/_example.yml", true)
         saveResource("impacts/_example.yml", true)
         saveResource("dimensions/_example.yml", true)
+        saveResource("cutscenes/_example.yml", true)
         installDefaults()
         store = PackStore(dataFolder)
         sending = config.getBoolean("resource-pack.send", true)
@@ -182,6 +186,10 @@ class Repack : JavaPlugin() {
         }
         blocks.start()
         RepackAPI.plugin = this
+        cutscenes = io.github.ratr2.repack.cutscene.CutsceneManager(this)
+        server.pluginManager.registerEvents(cutscenes, this)
+        cutscenes.start()
+        cutscenes.load().forEach { logger.warning(it) }
         dimensions = io.github.ratr2.repack.dimension.Dimensions(this)
         dimensions.start()
         server.scheduler.runTask(this, Runnable { dimensions.load().forEach { logger.warning(it) } })
@@ -211,6 +219,7 @@ class Repack : JavaPlugin() {
     }
 
     override fun onDisable() {
+        if (::cutscenes.isInitialized) runCatching { cutscenes.stopAll() }
         RepackAPI.plugin = null
         io.github.ratr2.repack.distortion.DistortionAPI.manager = null
         ripples?.clear()

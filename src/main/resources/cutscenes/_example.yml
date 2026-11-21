@@ -1,0 +1,62 @@
+# A cutscene. Copy this file to cutscenes/<name>.yml (files starting with _ are ignored), run /repack cutscene reload, then
+# /repack cutscene play <name> [players]. Nobody needs a mod: the camera is an invisible entity the player is made to look through.
+#
+# Times are ticks (20 a second). The camera moves between keys with the easing of the key it is going to, along a smooth curve through
+# them when there are three or more (path: linear for straight lines).
+
+skippable: true       # the player ends it by sneaking
+invulnerable: true
+# double-model: steve   # make the double a BetterModel player model (from its players folder) in the player's skin, so it can play animations (steve has "roll")
+# double-skin: Notch    # whose skin the double wears: "player" (the default) is the player's own. An offline-mode server has no skins to read, so name an account there
+body-double: true     # a mannequin with the player's skin and gear stands where they stand, and their own body is hidden (the game draws the player's own body badly from a camera). false: nobody. Needs a 1.21.9 or newer server
+relative: true        # camera positions are measured from where the player stands (x right, y up, z ahead of the way they face); false for world coordinates
+return: true          # with an origin, put the player back where they were when it ends
+# length: 120         # default: the last camera key or event
+# path: spline        # or linear
+# origin:             # teleport the player here first, and measure from here. The camera must stay near the player's loaded chunks.
+#   world: world
+#   x: 0
+#   y: 64
+#   z: 0
+#   yaw: 180
+
+camera:
+  - { at: 0,   pos: [0, 2, -6], rot: [0, 10] }
+  - { at: 60,  pos: [4, 3, -3], rot: [-40, 15], ease: smooth }
+  - { at: 120, pos: [0, 2, 4],  rot: [180, 5],  ease: in-out }
+
+# What happens when. Each key of an entry is one action: shake, impact (an impact scene), sound, message, title, command, stop.
+events:
+  - at: 10
+    title: { title: "&6The Gate", subtitle: "&7Night falls", fade-in: 10, stay: 40, fade-out: 10 }
+  - at: 60
+    shake: { strength: 0.4, ticks: 30 }
+    sound: { name: "minecraft:entity.generic.explode", volume: 0.6, pitch: 0.8 }
+  - at: 100
+    command: "say {player} saw it"
+
+# Other people and things in the shot, that only the player sees. Positions are measured like the camera's.
+# A mannequin (1.21.9 and newer) has a skin, a pose and something in its hand. A BetterModel model (needs the BetterModel plugin) has animations instead.
+# A player model in someone's skin: "player-model: steve" with "skin: player" (or a name of a player who is online).
+# Events can change them: "- at: 40 / actor: { guard: { pose: sleeping }, boss: { animation: attack, mode: once } }",
+# and kill them: "- at: 90 / actor: { guard: { death: true }, boss: { death: true, speed: 2 } }". A mannequin falls over in about a second; a model
+# plays its "death" animation (or the one you name: death: my_animation) for as long as it is, so start it early or give speed:, and keep the camera on it.
+# actors:
+#   guard:
+#     skin: player        # "player" is the viewer's own skin, or the name of a player; leave out for the mannequin's own
+#     name: "&cGuard"     # shown above it
+#     pose: standing      # standing, crouching, sleeping, swimming, flying
+#     hand: diamond_sword # what it holds
+#     grounded: true      # stays on the ground: its height is the top of the highest solid block at or below where the file puts it (from 3 blocks above)
+#     pos: [3, 0, 2]      # one place to stand, or a path of keys like the camera's:
+#     rot: [200, 0]
+#   boss:
+#     model: demon_knight   # a model BetterModel knows
+#     animation: idle       # what it plays first: loop (default), once or hold with `mode:`, and `speed:`
+#     pos: [0, 0, 6]
+#     rot: [180, 0]
+#   runner:
+#     skin: Notch
+#     path:
+#       - { at: 0,  pos: [-4, 0, 6], rot: [90, 0] }
+#       - { at: 80, pos: [4, 0, 6],  rot: [90, 0], ease: linear }

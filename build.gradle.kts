@@ -1,3 +1,5 @@
+import org.gradle.api.attributes.java.TargetJvmVersion
+
 plugins {
     kotlin("jvm") version "2.5.0-Beta1"
     id("com.gradleup.shadow") version "9.6.1"
@@ -13,10 +15,19 @@ repositories {
     maven("https://repo.skriptlang.org/releases")
 }
 
+// BetterModel is built for Java 25, and so is any server that runs it, while the rest of the plugin is Java 21 bytecode: its API is only on the compile
+// path, with the Java version it asks for, and the classes that use it are only loaded when the plugin is there.
+val betterModel by configurations.creating {
+    isCanBeConsumed = false
+    attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
+}
+
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
     // The PacketEvents plugin has to be installed (plugin.yml depends on it), so it is not packaged.
     compileOnly("com.github.retrooper:packetevents-spigot:2.14.0")
+    // Only its classes: cutscene actors can be BetterModel models, which needs the BetterModel plugin on the server.
+    "betterModel"("io.github.toxicity188:bettermodel-bukkit-api:3.8.0")
     compileOnly("com.github.SkriptLang:Skript:2.17.0")
     compileOnly("com.viaversion:viaversion-api:5.12.1")
     // Only their own classes are needed: their dependency versions would clash with the Paper API's.
@@ -35,6 +46,8 @@ dependencies {
     testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
     testImplementation("com.github.retrooper:packetevents-spigot:2.14.0")
 }
+
+sourceSets.main { compileClasspath += betterModel }
 
 kotlin {
     // Tests live in the git-ignored .dev folder and only run on the developer's machine.

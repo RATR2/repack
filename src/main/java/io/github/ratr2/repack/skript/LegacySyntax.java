@@ -30,6 +30,7 @@ final class LegacySyntax {
         Skript.registerEffect(EffBlockAnimation.class, EffBlockAnimation.PATTERNS);
         Skript.registerEffect(EffShake.class, EffShake.PATTERNS);
         Skript.registerEffect(EffSkybox.class, EffSkybox.PATTERNS);
+        Skript.registerEffect(EffCutscene.class, EffCutscene.PATTERNS);
         Skript.registerEffect(EffImpact.class, EffImpact.PATTERNS);
         Skript.registerEffect(EffImpactScene.class, EffImpactScene.PATTERNS);
         Skript.registerEffect(EffEditCustomItem.class, EffEditCustomItem.PATTERNS);

@@ -50,6 +50,8 @@ final class ModernSyntax {
                 .supplier(EffTextRule::new).addPatterns(EffTextRule.PATTERNS).build());
         registry.register(SyntaxRegistry.EFFECT, SyntaxInfo.builder(EffSkybox.class)
                 .supplier(EffSkybox::new).addPatterns(EffSkybox.PATTERNS).build());
+        registry.register(SyntaxRegistry.EFFECT, SyntaxInfo.builder(EffCutscene.class)
+                .supplier(EffCutscene::new).addPatterns(EffCutscene.PATTERNS).build());
         registry.register(SyntaxRegistry.EFFECT, SyntaxInfo.builder(EffRegisterCustomBlock.class)
                 .supplier(EffRegisterCustomBlock::new).addPatterns(EffRegisterCustomBlock.PATTERNS).build());
 

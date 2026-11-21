@@ -60,6 +60,7 @@ class RepackCommand(private val plugin: Repack) {
                 )
         )
         .then(io.github.ratr2.repack.dimension.DimensionCommand(plugin).tree())
+        .then(io.github.ratr2.repack.cutscene.CutsceneCommand(plugin).tree())
         .then(admin("status").executes(::status))
         .then(
             admin("place").then(

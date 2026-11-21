@@ -1,0 +1,424 @@
+package io.github.ratr2.repack.cutscene
+
+import com.github.retrooper.packetevents.PacketEvents
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
+import com.github.retrooper.packetevents.protocol.player.Equipment
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot
+import com.github.retrooper.packetevents.protocol.world.Location as PacketLocation
+import com.github.retrooper.packetevents.util.Vector3d
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
+import io.github.ratr2.repack.Repack
+import io.github.ratr2.repack.RepackAPI
+import io.github.ratr2.repack.text.Colors
+import io.github.retrooper.packetevents.util.SpigotReflectionUtil
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.title.Title
+import org.bukkit.Bukkit
+import org.bukkit.GameMode
+import org.bukkit.Location
+import org.bukkit.NamespacedKey
+import org.bukkit.SoundCategory
+import org.bukkit.attribute.Attribute
+import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerToggleSneakEvent
+import org.bukkit.persistence.PersistentDataType
+import java.io.File
+import java.time.Duration
+import java.util.UUID
+
+/**
+ * Plays cutscenes from `cutscenes/<name>.yml`. The camera is an invisible display only the viewer is told about, which the client is made to look through
+ * (the camera packet), so it works with no mod. While it runs the player is kept still and safe, and everything about them is put back afterwards; what is
+ * put back is also saved in the player's own data, so a server that stops during a cutscene cannot leave anyone stuck in it.
+ */
+class CutsceneManager(private val plugin: Repack) : Listener {
+
+    private class Saved(
+        val mode: GameMode, val invulnerable: Boolean, val allowFlight: Boolean, val flying: Boolean, val invisible: Boolean,
+        val walkSpeed: Float, val flySpeed: Float, val jump: Double?, val location: Location,
+    )
+
+    private class Session(
+        val cutscene: Cutscene, val saved: Saved, val origin: Location, val cameraId: Int,
+        var tick: Int = 0, var nextEvent: Int = 0, val actors: MutableList<ActorRuntime> = ArrayList(), var skipped: Boolean = false,
+    )
+
+    private val definitions = LinkedHashMap<String, Cutscene>()
+    private val sessions = HashMap<UUID, Session>()
+
+    // What a player was before a cutscene, in their own data: "mode invulnerable allowFlight flying invisible walk fly jump".
+    private val savedKey = NamespacedKey(plugin, "cutscene-before")
+
+    val folder: File get() = File(plugin.dataFolder, "cutscenes")
+
+    val ids: List<String> get() = definitions.keys.toList()
+
+    fun get(name: String): Cutscene? = definitions[name.lowercase()]
+
+    fun isPlaying(player: Player) = sessions.containsKey(player.uniqueId)
+
+    fun start() {
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
+    }
+
+    /** Reads every file in `cutscenes/`. Problems come back as text; a file with a problem that makes it unusable is left out. */
+    fun load(): List<String> {
+        folder.mkdirs()
+        val problems = ArrayList<String>()
+        val found = LinkedHashMap<String, Cutscene>()
+        val files = folder.listFiles { f -> f.isFile && f.extension in setOf("yml", "yaml") && !f.name.startsWith("_") }.orEmpty().sortedBy { it.name }
+        for (file in files) {
+            val result = try {
+                CutsceneParser.parse(file.nameWithoutExtension.lowercase(), YamlConfiguration().apply { load(file) })
+            } catch (e: org.bukkit.configuration.InvalidConfigurationException) {
+                problems += "${file.name}: not valid YAML (${e.message?.lineSequence()?.firstOrNull()})"
+                continue
+            } catch (e: java.io.IOException) {
+                problems += "${file.name}: ${e.message}"
+                continue
+            } catch (e: Exception) {
+                problems += "${file.name}: ${e.javaClass.simpleName}: ${e.message}"
+                continue
+            }
+            problems += result.problems
+            result.cutscene?.let { found[it.name] = it }
+        }
+        definitions.clear()
+        definitions.putAll(found)
+        return problems
+    }
+
+    /** Starts a cutscene for a player. Returns what is wrong, or null when it started. */
+    fun play(player: Player, name: String): String? {
+        val cutscene = get(name) ?: return "There is no cutscene called $name."
+        if (isPlaying(player)) return "${player.name} is already in a cutscene."
+        if (!player.isOnline || player.isDead) return "${player.name} cannot watch one right now."
+        if (plugin.isLoadingHeld(player) || plugin.limbo.isInLimbo(player)) return "${player.name}'s pack is still loading."
+
+        val saved = Saved(
+            player.gameMode, player.isInvulnerable, player.allowFlight, player.isFlying, player.isInvisible, player.walkSpeed, player.flySpeed,
+            player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue, player.location.clone(),
+        )
+        val origin = originOf(cutscene, player)
+            ?: return "The origin of ${cutscene.name} is in a world that is not loaded."
+        remember(player, saved)
+        val session = Session(cutscene, saved, origin, ScreenCameraIds.next())
+        sessions[player.uniqueId] = session
+        try {
+            lock(player, cutscene)
+            if (cutscene.origin != null) player.teleport(origin)
+            plugin.server.pluginManager.callEvent(CutsceneStartEvent(player, cutscene.name))
+        } catch (e: Exception) {
+            finish(player, skipped = true)
+            return "Could not start: ${e.javaClass.simpleName}: ${e.message}"
+        }
+        return null
+    }
+
+    /** Ends a player's cutscene now. False when they were not in one. */
+    fun stop(player: Player): Boolean {
+        if (!isPlaying(player)) return false
+        finish(player, skipped = true)
+        return true
+    }
+
+    fun stopAll() {
+        for (id in sessions.keys.toList()) Bukkit.getPlayer(id)?.let { runCatching { finish(it, skipped = true) } }
+        sessions.clear()
+    }
+
+    private fun originOf(cutscene: Cutscene, player: Player): Location? {
+        val spec = cutscene.origin
+        if (spec != null) {
+            val world = if (spec.world != null) Bukkit.getWorld(spec.world) else player.world
+            return world?.let { Location(it, spec.x, spec.y, spec.z, (spec.yaw ?: player.location.yaw.toDouble()).toFloat(), 0f) }
+        }
+        return player.location.clone().also { it.pitch = 0f }
+    }
+
+    private fun lock(player: Player, cutscene: Cutscene) {
+        // The player stays in their own game mode, so their body is drawn in the shot. With the camera on something that is not a player the client draws no
+        // hotbar, health or experience, so the interface is mostly gone without any mode change. They are held still instead, and sneaking skips (see onSneak).
+        if (cutscene.invulnerable) player.isInvulnerable = true
+        player.walkSpeed = 0f
+        player.flySpeed = 0f
+        player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = 0.0
+        if (cutscene.bodyDouble) player.isInvisible = true
+    }
+
+    private fun unlock(player: Player, saved: Saved) {
+        player.gameMode = saved.mode
+        player.isInvulnerable = saved.invulnerable
+        player.allowFlight = saved.allowFlight
+        if (saved.allowFlight && saved.flying) player.isFlying = true
+        player.isInvisible = saved.invisible
+        player.walkSpeed = saved.walkSpeed
+        player.flySpeed = saved.flySpeed
+        player.getAttribute(Attribute.JUMP_STRENGTH)?.let { attribute -> saved.jump?.let { attribute.baseValue = it } }
+    }
+
+    private fun remember(player: Player, saved: Saved) {
+        player.persistentDataContainer.set(
+            savedKey, PersistentDataType.STRING,
+            "${saved.mode.name} ${saved.invulnerable} ${saved.allowFlight} ${saved.flying} ${saved.invisible} ${saved.walkSpeed} ${saved.flySpeed} ${saved.jump ?: ""}".trim(),
+        )
+    }
+
+    private fun tick() {
+        for (id in sessions.keys.toList()) {
+            val session = sessions[id] ?: continue
+            val player = Bukkit.getPlayer(id)
+            if (player == null || !player.isOnline) {
+                sessions.remove(id)
+                continue
+            }
+            try {
+                frame(player, session)
+            } catch (e: Exception) {
+                plugin.logger.warning("Cutscene ${session.cutscene.name} failed for ${player.name}: ${e.javaClass.simpleName}: ${e.message}")
+                finish(player, skipped = true)
+            }
+        }
+    }
+
+    private fun frame(player: Player, session: Session) {
+        val cutscene = session.cutscene
+        val t = session.tick
+        val pose = CameraPath.at(cutscene.camera, cutscene.spline, t.toDouble())
+        val at = worldPose(cutscene, session.origin, pose)
+        val players = PacketEvents.getAPI().playerManager
+        when {
+            t == 0 -> {
+                players.sendPacket(player, WrapperPlayServerBundle())
+                players.sendPacket(player, WrapperPlayServerSpawnEntity(session.cameraId, UUID.randomUUID(), EntityTypes.ITEM_DISPLAY, at, 0f, 0, Vector3d.zero()))
+                players.sendPacket(player, WrapperPlayServerEntityMetadata(session.cameraId, listOf(EntityData(TELEPORT_DURATION, EntityDataTypes.INT, 1))))
+                players.sendPacket(player, WrapperPlayServerBundle())
+            }
+            else -> players.sendPacket(player, WrapperPlayServerEntityTeleport(session.cameraId, at, false))
+        }
+        if (t == 0) startActors(player, session)
+        moveActors(session, t)
+        // The camera is switched on a tick after the entity exists, and again now and then in case the client dropped it.
+        if (t == 1 || t % 40 == 0) players.sendPacket(player, WrapperPlayServerCamera(session.cameraId))
+        while (session.nextEvent < cutscene.events.size && cutscene.events[session.nextEvent].at <= t) {
+            run(player, session, cutscene.events[session.nextEvent++])
+        }
+        if (t >= cutscene.length) {
+            finish(player, skipped = false)
+            return
+        }
+        session.tick++
+    }
+
+    private fun startActors(player: Player, session: Session) {
+        val specs = session.cutscene.actors
+        if (specs.isEmpty()) return
+        for (spec in specs) {
+            val at = if (spec.bodyDouble) session.origin else actorLocation(session, spec, 0.0)
+            val body = if (spec.model != null) modelActor(player, at, spec, session) else mannequinActor(player, at, spec, session)
+            body?.let { session.actors += ActorRuntime(it, spec) }
+        }
+        if (session.cutscene.bodyDouble) {
+            // Worn armor and held items show on an invisible body, so the real ones are emptied on the viewer's side only; they come back when it ends.
+            val empty = com.github.retrooper.packetevents.protocol.item.ItemStack.EMPTY
+            val slots = listOf(
+                EquipmentSlot.HELMET, EquipmentSlot.CHEST_PLATE, EquipmentSlot.LEGGINGS, EquipmentSlot.BOOTS, EquipmentSlot.MAIN_HAND, EquipmentSlot.OFF_HAND,
+            ).map { Equipment(it, empty) }
+            PacketEvents.getAPI().playerManager.sendPacket(player, WrapperPlayServerEntityEquipment(player.entityId, slots))
+        }
+    }
+
+    private fun mannequinActor(player: Player, at: Location, spec: ActorSpec, session: Session): ActorBody? {
+        if (!MannequinActor.supported()) {
+            plugin.logger.warning("Cutscene ${session.cutscene.name}: the mannequin ${spec.name} needs a 1.21.9 or newer server.")
+            return null
+        }
+        return MannequinActor.spawn(plugin, player, at, spec)
+    }
+
+    private fun modelActor(player: Player, at: Location, spec: ActorSpec, session: Session): ActorBody? {
+        if (!plugin.server.pluginManager.isPluginEnabled("BetterModel")) {
+            plugin.logger.warning("Cutscene ${session.cutscene.name}: ${spec.name} is the model ${spec.model}, which needs the BetterModel plugin.")
+            return null
+        }
+        return try {
+            ModelActor.spawn(plugin, player, at, spec) ?: null.also {
+                plugin.logger.warning("Cutscene ${session.cutscene.name}: BetterModel has no ${if (spec.playerModel) "player model (in its players folder)" else "model"} called ${spec.model}.")
+            }
+        } catch (e: Throwable) {
+            plugin.logger.warning("Cutscene ${session.cutscene.name}: the model ${spec.model} could not be shown: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    private fun actorLocation(session: Session, spec: ActorSpec, tick: Double): Location {
+        val cutscene = session.cutscene
+        val pose = CameraPath.at(spec.keys, cutscene.spline, tick)
+        val at = worldPose(cutscene, session.origin, pose)
+        val place = Location(session.origin.world, at.x, at.y, at.z, at.yaw, at.pitch)
+        return if (spec.grounded) place.also { it.y = groundAt(it) } else place
+    }
+
+    /** The top of the highest solid block at or below a place (looking from 3 blocks above it), or the place's own height when there is none close. */
+    private fun groundAt(place: Location): Double {
+        val world = place.world ?: return place.y
+        val from = place.clone().add(0.0, GROUND_REACH, 0.0)
+        val hit = world.rayTraceBlocks(from, org.bukkit.util.Vector(0.0, -1.0, 0.0), GROUND_REACH + GROUND_DEPTH, org.bukkit.FluidCollisionMode.NEVER, true)
+        return hit?.hitPosition?.y ?: place.y
+    }
+
+    private fun moveActors(session: Session, t: Int) {
+        for (runtime in session.actors) {
+            // The double stays where the player stands; others follow their path (one key is a place to stand).
+            if (runtime.spec.bodyDouble || runtime.spec.keys.size < 2) continue
+            runtime.body.moveTo(actorLocation(session, runtime.spec, t.toDouble()))
+        }
+    }
+
+    private fun worldPose(cutscene: Cutscene, origin: Location, pose: CameraPath.Pose): PacketLocation {
+        if (!cutscene.relative) return PacketLocation(pose.x, pose.y, pose.z, pose.yaw.toFloat(), pose.pitch.toFloat())
+        val (dx, dz) = CameraPath.toWorld(origin.yaw.toDouble(), pose.x, pose.z)
+        return PacketLocation(origin.x + dx, origin.y + pose.y, origin.z + dz, (origin.yaw + pose.yaw).toFloat(), pose.pitch.toFloat())
+    }
+
+    private fun finish(player: Player, skipped: Boolean) {
+        val session = sessions.remove(player.uniqueId) ?: return
+        val players = PacketEvents.getAPI().playerManager
+        if (player.isOnline) {
+            players.sendPacket(player, WrapperPlayServerCamera(player.entityId))
+            players.sendPacket(player, WrapperPlayServerDestroyEntities(session.cameraId))
+            session.actors.forEach { it.remove() }
+            unlock(player, session.saved)
+            // The gear that was hidden on the viewer's side is theirs to see again.
+            if (session.cutscene.bodyDouble) player.updateInventory()
+            if (session.cutscene.returnPlayer && (session.cutscene.origin != null)) player.teleport(session.saved.location)
+            player.persistentDataContainer.remove(savedKey)
+        }
+        if (plugin.isEnabled && player.isOnline) plugin.server.pluginManager.callEvent(CutsceneEndEvent(player, session.cutscene.name, skipped))
+    }
+
+    private fun run(player: Player, session: Session, event: TimelineEvent) {
+        for (key in event.config.getKeys(false)) {
+            if (key == "at") continue
+            try {
+                action(player, session, key, event.config.get(key), event.config)
+            } catch (e: Exception) {
+                plugin.logger.warning("Cutscene ${session.cutscene.name}, tick ${event.at}, $key: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    private fun action(player: Player, session: Session, key: String, value: Any?, whole: ConfigurationSection) {
+        fun section(): ConfigurationSection = whole.getConfigurationSection(key) ?: org.bukkit.configuration.MemoryConfiguration()
+        when (key) {
+            "shake" -> section().let { RepackAPI.shake(player, it.getDouble("strength", 0.5), it.getInt("ticks", 20), it.getDouble("rate", 0.5), it.getDouble("balance", 0.5), it.getDouble("roll", 0.3)) }
+            "impact" -> RepackAPI.playImpactScene(player, (value as? String) ?: section().getString("scene") ?: return)
+            "sound" -> {
+                val s = section()
+                val name = (value as? String) ?: s.getString("name") ?: return
+                player.playSound(player.location, name, SoundCategory.MASTER, s.getDouble("volume", 1.0).toFloat(), s.getDouble("pitch", 1.0).toFloat())
+            }
+            "message" -> player.sendMessage(Colors.parse(value.toString()))
+            "title" -> {
+                val s = section()
+                val title: Component = Colors.parse(if (value is String) value else s.getString("title") ?: "")
+                val sub: Component = Colors.parse(s.getString("subtitle") ?: "")
+                player.showTitle(Title.title(title, sub, Title.Times.times(Duration.ofMillis(s.getInt("fade-in", 10) * 50L), Duration.ofMillis(s.getInt("stay", 40) * 50L), Duration.ofMillis(s.getInt("fade-out", 10) * 50L))))
+            }
+            "command" -> for (line in (value as? List<*>)?.map { it.toString() } ?: listOf(value.toString())) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line.removePrefix("/").replace("{player}", player.name))
+            }
+            "actor" -> section().let { changes ->
+                for (who in changes.getKeys(false)) {
+                    val change = changes.getConfigurationSection(who) ?: continue
+                    val runtime = session.actors.firstOrNull { it.spec.name == who.lowercase() } ?: continue
+                    // death: true (a model's "death" animation) or death: <animation name>, with speed: to play it faster; hurt: true.
+                    change.get("death")?.takeIf { it != false }?.let { value ->
+                        if (!runtime.body.die((value as? String)?.takeIf { it.isNotBlank() }, change.getDouble("speed", 1.0).toFloat().coerceIn(0.05f, 16f))) {
+                            plugin.logger.warning("Cutscene ${session.cutscene.name}: ${runtime.spec.name} has no death animation${(value as? String)?.let { " '$it'" } ?: " (a model needs an animation called death, or name one: death: my_animation)"}.")
+                        }
+                    }
+                    if (change.getBoolean("hurt", false)) runtime.body.hurt()
+                    change.getString("pose")?.let { runtime.body.pose(it) }
+                    change.getString("hand")?.let { runtime.body.hand(it) }
+                    change.getString("animation")?.let { name ->
+                        if (!runtime.body.animate(name, change.getString("mode") ?: "loop", change.getDouble("speed", 1.0).toFloat())) {
+                            plugin.logger.warning("Cutscene ${session.cutscene.name}: ${runtime.spec.name} has no animation '$name'.")
+                        }
+                    }
+                }
+            }
+            "stop" -> finish(player, skipped = false)
+            else -> plugin.logger.warning("Cutscene ${session.cutscene.name}: '$key' is not an action (shake, impact, sound, message, title, command, actor, stop).")
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onJoin(event: PlayerJoinEvent) {
+        val player = event.player
+        val text = player.persistentDataContainer.get(savedKey, PersistentDataType.STRING) ?: return
+        player.persistentDataContainer.remove(savedKey)
+        // A cutscene that never ended (the server stopped in it): the player gets back what they had.
+        val parts = text.split(' ')
+        if (parts.size < 7) return
+        runCatching {
+            player.gameMode = GameMode.valueOf(parts[0])
+            player.isInvulnerable = parts[1].toBoolean()
+            player.allowFlight = parts[2].toBoolean()
+            player.isInvisible = parts[4].toBoolean()
+            player.walkSpeed = parts[5].toFloat()
+            player.flySpeed = parts[6].toFloat()
+            parts.getOrNull(7)?.toDoubleOrNull()?.let { jump -> player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = jump }
+        }
+    }
+
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        val session = sessions[event.player.uniqueId] ?: return
+        // They are leaving: only what is saved with them needs undoing, there is nobody to send packets to.
+        sessions.remove(event.player.uniqueId)
+        session.actors.forEach { it.remove() }
+        unlock(event.player, session.saved)
+        if (session.cutscene.returnPlayer && session.cutscene.origin != null) event.player.teleport(session.saved.location)
+        event.player.persistentDataContainer.remove(savedKey)
+    }
+
+    /** Sneaking skips the cutscene when it can be skipped; when it cannot, the camera is sent again in case the client left it. */
+    @EventHandler
+    fun onSneak(event: PlayerToggleSneakEvent) {
+        val session = sessions[event.player.uniqueId] ?: return
+        if (!event.isSneaking) return
+        if (session.cutscene.skippable) finish(event.player, skipped = true)
+        else PacketEvents.getAPI().playerManager.sendPacket(event.player, WrapperPlayServerCamera(session.cameraId))
+    }
+
+    private companion object {
+        const val TELEPORT_DURATION = 10
+        const val GROUND_REACH = 3.0
+        const val GROUND_DEPTH = 24.0
+    }
+}
+
+internal object ScreenCameraIds {
+    fun next(): Int = SpigotReflectionUtil.generateEntityId()
+}
+
+/** An actor in a running cutscene: its mannequin, and where it goes. */
+class ActorRuntime(val body: ActorBody, val spec: ActorSpec) {
+    fun remove() = body.remove()
+}

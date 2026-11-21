@@ -321,4 +321,21 @@ object RepackAPI {
     /** The ids of all registered text rules. */
     @JvmStatic
     fun textRuleIds(): List<String> = TextRules.all().map { it.id }
+
+    // ---- Cutscenes ----
+
+    /** The ids of the cutscenes in `cutscenes/`. */
+    @JvmStatic
+    fun cutsceneIds(): List<String> = onMain(emptyList()) { it.cutscenes.ids }
+
+    /** Plays a cutscene for a player. Returns what is wrong (no such cutscene, already in one, pack still loading...), or null when it started. */
+    @JvmStatic
+    fun playCutscene(player: org.bukkit.entity.Player, name: String): String? = onMain("Repack is not running.") { it.cutscenes.play(player, name.lowercase()) }
+
+    /** Ends a player's cutscene now. False when they were not in one. */
+    @JvmStatic
+    fun stopCutscene(player: org.bukkit.entity.Player): Boolean = onMain(false) { it.cutscenes.stop(player) }
+
+    @JvmStatic
+    fun isInCutscene(player: org.bukkit.entity.Player): Boolean = onMain(false) { it.cutscenes.isPlaying(player) }
 }
