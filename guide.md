@@ -170,6 +170,10 @@ Repack runs a small web server for the pack, by default on port **8086**. Player
 
 If another plugin that uses the same scheme is installed, the first plugin that starts hosts the server for all of them, and the others serve their packs under it. Turn that off with `resource-pack.share-host: false`.
 
+### Other plugins' packs
+
+Some plugins build a resource pack and leave sending it to you (BetterModel writes `plugins/BetterModel/build.zip`). Repack can host and send those with its own: they arrive in the same request when a player joins and on `/repack push`, each as a pack of its own next to Repack's. BetterModel's is picked up by itself when the plugin is installed (`resource-pack.send-bettermodel: false` turns that off), and any other zip inside the plugins folder goes in `resource-pack.extra`, like `extra: ["MyPlugin/pack.zip"]`. A file that changed is read again, so after a plugin rebuilds its pack, `/repack push` sends the new one. Players need Minecraft 1.20.3 or newer to hold more than one server pack.
+
 ## config.yml
 
 | Key | Default | |
@@ -180,6 +184,8 @@ If another plugin that uses the same scheme is installed, the first plugin that 
 | `messages.no-permission` | text | Sent when a protection plugin says no. Empty for no message. |
 | `resource-pack.public-host` / `port` / `bind` | empty / `8086` / `0.0.0.0` | Where the pack server listens and what players are told. |
 | `resource-pack.share-host` | `true` | Share the pack server with other plugins that use the same scheme. |
+| `resource-pack.extra` | `[]` | Zip files inside the plugins folder (other plugins' packs) that Repack hosts and sends with its own. |
+| `resource-pack.send-bettermodel` | `true` | Send BetterModel's pack (`BetterModel/build.zip`) when BetterModel is installed. |
 | `resource-pack.join-delay-ticks` | `40` | Wait after a player joins before sending the pack. |
 | `resource-pack.join-latest-build` | `true` | Joiners get the newest build. `false`: only the pack last pushed. |
 | `resource-pack.invulnerable-while-loading` | `true` | Players are held (safe, still, no entities visible) while a pack loads. |

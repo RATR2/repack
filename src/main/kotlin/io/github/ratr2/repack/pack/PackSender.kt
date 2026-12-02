@@ -23,6 +23,7 @@ class PackSender(
     private val versions: ClientVersions,
     private val hold: LoadingHold,
     private val sending: Boolean = true,
+    private val extras: ExtraPacks? = null,
 ) : Listener {
 
     private val id: UUID = UUID.nameUUIDFromBytes("repack-pack".toByteArray())
@@ -57,6 +58,8 @@ class PackSender(
             "sha1" to pack.sha1,
             "required" to config.getBoolean("resource-pack.required", false).toString(),
             "prompt" to config.getString("resource-pack.prompt").orEmpty(),
+            // Other plugins' packs that Repack sends for them (BetterModel's), one "id url sha1" a line.
+            "more" to extras?.all().orEmpty().takeIf { host.sendsMore }.orEmpty().joinToString("\n") { "${it.id} ${host.urlOf("${it.sha1}.zip")} ${it.sha1}" },
         )
     }
 
@@ -104,7 +107,10 @@ class PackSender(
         val config = plugin.config
         markSent(player)
         val request = ResourcePackRequest.resourcePackRequest()
-            .packs(ResourcePackInfo.resourcePackInfo(id, host.urlOf("${pack.sha1}.zip"), pack.sha1))
+            .packs(
+                listOf(ResourcePackInfo.resourcePackInfo(id, host.urlOf("${pack.sha1}.zip"), pack.sha1)) +
+                    extras?.all().orEmpty().map { ResourcePackInfo.resourcePackInfo(it.id, host.urlOf("${it.sha1}.zip"), it.sha1) },
+            )
             .required(config.getBoolean("resource-pack.required", false))
             .prompt(Component.text(config.getString("resource-pack.prompt").orEmpty()))
             .build()

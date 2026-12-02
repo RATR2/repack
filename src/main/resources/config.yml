@@ -35,6 +35,11 @@ resource-pack:
   # own defaults (address, port, delays), whichever starts first; if two set the same thing differently, the first by name wins
   # and the console says so. Easiest: set the pack server up in one plugin and leave the other's at its defaults.
   share-host: true
+  # Packs of other plugins that Repack hosts and sends with its own, for plugins that build a pack but do not send it: zip files, relative to the plugins
+  # folder, like "MyPlugin/pack.zip". Each reaches players next to Repack's pack. A changed file is read again.
+  extra: []
+  # BetterModel is one of them: its pack (BetterModel/build.zip) is sent when it is installed. false: leave it to another plugin.
+  send-bettermodel: true
   # Wait this long after a player joins before sending the pack, so it does not arrive with everything else (20 ticks = 1 second).
   join-delay-ticks: 40
   # Minimum time between two packs reaching the same player from plugins that share the server.

@@ -73,6 +73,9 @@ class Repack : JavaPlugin() {
     lateinit var host: SharedHost
         private set
 
+    lateinit var extraPacks: io.github.ratr2.repack.pack.ExtraPacks
+        private set
+
     lateinit var devMode: io.github.ratr2.repack.dev.DevMode
 
     lateinit var limbo: io.github.ratr2.repack.pack.LoginLimbo
@@ -143,11 +146,17 @@ class Repack : JavaPlugin() {
         installDefaults()
         store = PackStore(dataFolder)
         sending = config.getBoolean("resource-pack.send", true)
-        host = SharedHost(this, "repack", 8086) { name -> store.file(name.removeSuffix(".zip"))?.readBytes() }.also { if (sending) it.start() }
+        extraPacks = io.github.ratr2.repack.pack.ExtraPacks(
+            dataFolder.parentFile,
+            { config.getStringList("resource-pack.extra") },
+            { config.getBoolean("resource-pack.send-bettermodel", true) && server.pluginManager.isPluginEnabled("BetterModel") },
+            { logger.warning("resource-pack.extra: $it") },
+        )
+        host = SharedHost(this, "repack", 8086) { name -> store.file(name.removeSuffix(".zip"))?.readBytes() ?: extraPacks.bytes(name) }.also { if (sending) it.start() }
         val versions = ClientVersions(this)
         clientVersions = versions
         hold = LoadingHold(this)
-        sender = PackSender(this, store, host, versions, hold, sending)
+        sender = PackSender(this, store, host, versions, hold, sending, extraPacks)
         if (versions.hasViaBackwards) logger.warning("ViaBackwards found: clients older than 1.21.4 will not be able to see Repack blocks.")
         server.pluginManager.registerEvents(sender, this)
         limbo = io.github.ratr2.repack.pack.LoginLimbo(this) { sender.willSend(it) }
