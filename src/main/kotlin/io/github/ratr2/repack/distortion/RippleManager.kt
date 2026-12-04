@@ -46,7 +46,6 @@ class RippleManager(private val plugin: Repack, private val pack: PackSender) : 
     private val slots = arrayOfNulls<TextDisplay>(SLOTS)
     private val debugging = HashSet<UUID>()
 
-    private val toldAboutFabulous = HashSet<UUID>()
 
     val activeCount get() = slots.count { it != null }
 
@@ -74,7 +73,6 @@ class RippleManager(private val plugin: Repack, private val pack: PackSender) : 
         plugin.server.onlinePlayers.forEach {
             if (pack.hasLoaded(it)) {
                 applyEffect(it)
-                if (!pack.usesPostEffects(it) && toldAboutFabulous.add(it.uniqueId)) pack.fabulousNotice(it)
             } else it.hideEntity(plugin, display)
         }
 
@@ -119,7 +117,6 @@ class RippleManager(private val plugin: Repack, private val pack: PackSender) : 
 
     @EventHandler
     fun onQuit(event: org.bukkit.event.player.PlayerQuitEvent) {
-        toldAboutFabulous.remove(event.player.uniqueId)
         debugging.remove(event.player.uniqueId)
     }
 

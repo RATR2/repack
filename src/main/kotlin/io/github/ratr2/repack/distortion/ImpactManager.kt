@@ -47,7 +47,6 @@ class ImpactManager(private val plugin: Repack, private val pack: PackSender) : 
     private class Active(var end: Int, val rgb: Int, val markers: MutableList<Int> = ArrayList())
 
     private val active = HashMap<UUID, Active>()
-    private val toldAboutFabulous = HashSet<UUID>()
 
     init {
         plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
@@ -67,7 +66,6 @@ class ImpactManager(private val plugin: Repack, private val pack: PackSender) : 
         val era = pack.loadedEra(player) ?: return false
         if (!era.shakes || foci.none { usable(player, it) }) return false
         stop(player)
-        if (!era.usesPostEffects && toldAboutFabulous.add(player.uniqueId)) pack.fabulousNotice(player)
         val impact = Active(Bukkit.getCurrentTick() + ticks.coerceIn(1, MAX_TICKS), rgb and 0xFFFFFF)
         active[player.uniqueId] = impact
         addMarkers(player, impact, foci)
@@ -154,7 +152,6 @@ class ImpactManager(private val plugin: Repack, private val pack: PackSender) : 
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         active.remove(event.player.uniqueId)
-        toldAboutFabulous.remove(event.player.uniqueId)
         ScreenMarker.forgetPostQuietly(event.player)
     }
 

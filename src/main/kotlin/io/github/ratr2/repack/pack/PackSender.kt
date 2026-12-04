@@ -145,6 +145,7 @@ class PackSender(
                 val era = variantOf(event.player)
                 if (era != null && loaded.put(playerId, era) == null) {
                     onLoaded(event.player)
+                    if (!era.usesPostEffects && plugin.config.getBoolean("distortion.enabled", true)) tellAboutFabulous(playerId)
                 }
             }
             Status.DECLINED, Status.FAILED_DOWNLOAD, Status.FAILED_RELOAD, Status.INVALID_URL, Status.DISCARDED -> {
@@ -180,8 +181,11 @@ class PackSender(
         loaded.remove(event.player.uniqueId)
     }
 
-    fun fabulousNotice(player: Player) {
-        plugin.notices.send(player, Notices.FABULOUS)
+    /** Some effects only show with Fabulous! graphics on this player's client version: they are told once a session, a few seconds after their pack has loaded. */
+    private fun tellAboutFabulous(playerId: UUID) {
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            plugin.server.getPlayer(playerId)?.let { plugin.notices.send(it, Notices.FABULOUS) }
+        }, FABULOUS_DELAY_TICKS)
     }
 
     @EventHandler
@@ -196,5 +200,6 @@ class PackSender(
 
     private companion object {
         const val SENT_VALID_MILLIS = 5L * 60 * 1000
+        const val FABULOUS_DELAY_TICKS = 60L
     }
 }

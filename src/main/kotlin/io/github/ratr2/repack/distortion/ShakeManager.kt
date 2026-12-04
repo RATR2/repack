@@ -28,7 +28,6 @@ class ShakeManager(private val plugin: Repack, private val pack: PackSender) : L
     private class Marker(val entityId: Int, var shake: Shake, var lastStrength: Double = -1.0)
 
     private val active = HashMap<UUID, Marker>()
-    private val toldAboutFabulous = HashSet<UUID>()
 
     init {
         plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
@@ -53,7 +52,6 @@ class ShakeManager(private val plugin: Repack, private val pack: PackSender) : L
             }
             return true
         }
-        if (!era.usesPostEffects && toldAboutFabulous.add(player.uniqueId)) pack.fabulousNotice(player)
         val marker = Marker(ScreenMarker.newId(), shake)
         active[player.uniqueId] = marker
         spawn(player, marker)
@@ -115,7 +113,6 @@ class ShakeManager(private val plugin: Repack, private val pack: PackSender) : L
     fun onQuit(event: PlayerQuitEvent) {
         active.remove(event.player.uniqueId)
         ScreenMarker.forgetPostQuietly(event.player)
-        toldAboutFabulous.remove(event.player.uniqueId)
     }
 
     @EventHandler

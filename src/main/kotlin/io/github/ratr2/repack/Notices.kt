@@ -1,6 +1,9 @@
 package io.github.ratr2.repack
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
+import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.entity.Player
 import java.util.UUID
@@ -54,7 +57,16 @@ class Notices(private val settings: NoticeSettings) {
     /** Chats the notice to the player if every switch is on. Returns whether it was sent. */
     fun send(player: Player, notice: Notice): Boolean {
         if (!allowed(player.uniqueId, notice)) return false
-        player.sendMessage(Component.text(notice.message, NamedTextColor.YELLOW))
+        player.sendMessage(
+            Component.text(notice.message, NamedTextColor.YELLOW)
+                .append(Component.text(" Do not want to see this again? Click ", NamedTextColor.GRAY))
+                .append(
+                    Component.text("[here]", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
+                        .clickEvent(ClickEvent.runCommand("/repack notices ${notice.id} off"))
+                        .hoverEvent(HoverEvent.showText(Component.text("Turns this notice off for you (/repack notices ${notice.id} on brings it back)"))),
+                )
+                .append(Component.text(".", NamedTextColor.GRAY)),
+        )
         return true
     }
 
