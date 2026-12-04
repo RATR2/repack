@@ -110,7 +110,7 @@ internal object ScreenMarker {
 
     /** Half a block under the eyes: the culling box then holds the camera, so the display is never left out of the frame. */
     private fun locationOf(player: Player): PacketLocation {
-        val eyes = player.eyeLocation
+        val eyes = ScreenAnchor.eyes(player)
         return PacketLocation(eyes.x, eyes.y - 0.5, eyes.z, 0f, 0f)
     }
 

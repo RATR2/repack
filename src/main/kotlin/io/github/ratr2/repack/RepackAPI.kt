@@ -338,4 +338,11 @@ object RepackAPI {
 
     @JvmStatic
     fun isInCutscene(player: org.bukkit.entity.Player): Boolean = onMain(false) { it.cutscenes.isPlaying(player) }
+
+    /** Adds an action for cutscene events: `call: name` in an event runs it. Register it when your plugin enables; names are not case sensitive. */
+    @JvmStatic
+    fun registerCutsceneAction(name: String, action: io.github.ratr2.repack.cutscene.CutsceneAction) { onMain(Unit) { it.cutscenes.register(name, action) } }
+
+    @JvmStatic
+    fun unregisterCutsceneAction(name: String) { onMain(Unit) { it.cutscenes.unregister(name) } }
 }

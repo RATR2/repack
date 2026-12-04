@@ -204,7 +204,7 @@ class DistortionCommand(private val plugin: Repack) {
         val ticks = IntegerArgumentType.getInteger(context, "ticks")
         val size = DoubleArgumentType.getDouble(context, "size")
         val shown = targets.count { player ->
-            val at = position?.let { Location(player.world, it.x(), it.y(), it.z()) } ?: player.eyeLocation.add(player.eyeLocation.direction.multiply(AHEAD))
+            val at = position?.let { Location(player.world, it.x(), it.y(), it.z()) } ?: ScreenAnchor.eyes(player).let { eyes -> eyes.clone().add(eyes.direction.multiply(AHEAD)) }
             manager.start(player, ticks, rgb, listOf(ImpactManager.Focus(at, type, size, screenAngle = angle)))
         }
         val skipped = targets.size - shown

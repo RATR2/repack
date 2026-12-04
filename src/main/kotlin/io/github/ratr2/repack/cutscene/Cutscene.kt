@@ -53,7 +53,7 @@ object CutsceneParser {
     const val MAX_LENGTH = 20 * 60 * 30
 
     /** What an event of the timeline can do. */
-    val ACTIONS = listOf("shake", "impact", "sound", "message", "title", "command", "actor", "stop")
+    val ACTIONS = listOf("shake", "impact", "sound", "message", "title", "command", "actor", "function", "trigger", "call", "stop")
     private const val MAX_COORD = 3.0e7
 
     class Result(val cutscene: Cutscene?, val problems: List<String>)

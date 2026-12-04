@@ -51,7 +51,7 @@ class ImpactScene(val name: String) {
 
     /** The focus points for a player: relative ones are placed from [origin], which is the player's eyes when null. */
     fun resolve(player: Player, origin: Location? = null): List<ImpactManager.Focus> {
-        val base = origin ?: player.eyeLocation
+        val base = origin ?: ScreenAnchor.eyes(player)
         val yaw = Math.toRadians(base.yaw.toDouble())
         val forward = Vector(-sin(yaw), 0.0, cos(yaw))
         val right = Vector(-cos(yaw), 0.0, -sin(yaw))

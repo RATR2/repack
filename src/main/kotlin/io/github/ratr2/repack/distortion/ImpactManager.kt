@@ -105,7 +105,7 @@ class ImpactManager(private val plugin: Repack, private val pack: PackSender) : 
     private fun angleOn(player: Player, focus: Focus): Double {
         focus.screenAngle?.let { return ((it % 360.0 + 360.0) % 360.0) / 360.0 }
         val direction = focus.direction ?: return 0.0
-        val forward = player.eyeLocation.direction
+        val forward = ScreenAnchor.eyes(player).direction
         val right = forward.clone().crossProduct(Vector(0, 1, 0))
         if (right.lengthSquared() < 1.0e-6) return 0.0
         right.normalize()

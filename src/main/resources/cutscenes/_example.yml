@@ -25,7 +25,7 @@ camera:
   - { at: 60,  pos: [4, 3, -3], rot: [-40, 15], ease: smooth }
   - { at: 120, pos: [0, 2, 4],  rot: [180, 5],  ease: in-out }
 
-# What happens when. Each key of an entry is one action: shake, impact (an impact scene), sound, message, title, command, stop.
+# What happens when. Each key of an entry is one action: shake, impact, sound, message, title, command, actor, function (Skript), trigger (event), call (plugin action), stop.
 events:
   - at: 10
     title: { title: "&6The Gate", subtitle: "&7Night falls", fade-in: 10, stay: 40, fade-out: 10 }

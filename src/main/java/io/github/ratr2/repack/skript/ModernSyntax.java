@@ -5,6 +5,7 @@ import ch.njol.skript.aliases.ItemType;
 import io.github.ratr2.repack.Repack;
 import io.github.ratr2.repack.block.CustomBlockEvent;
 import io.github.ratr2.repack.block.CustomBlockInteractEvent;
+import io.github.ratr2.repack.cutscene.CutsceneTriggerEvent;
 import io.github.ratr2.repack.pack.RepackJoinEvent;
 import io.github.ratr2.repack.menu.GuiActionEvent;
 import io.github.ratr2.repack.menu.LiveGui;
@@ -105,6 +106,13 @@ final class ModernSyntax {
                 .addDescription("Fires once a joining player's client has loaded the resource pack (or refused it, failed, timed out, or was never sent one). The normal join event fires before the pack, so use this for GUIs, screen effects and custom blocks. The repack join reason is loaded, failed, timeout or not sent.")
                 .addExample("on repack join:")
                 .addPatterns(EvtRepackJoin.PATTERNS)
+                .build());
+        registry.register(BukkitSyntaxInfos.Event.KEY, BukkitSyntaxInfos.Event.builder(EvtCutsceneTrigger.class, "Cutscene Trigger")
+                .supplier(EvtCutsceneTrigger::new)
+                .addEvent(CutsceneTriggerEvent.class)
+                .addDescription("Fires when a cutscene reaches a `trigger: name` event.")
+                .addExample("on cutscene trigger of \"door-opens\":")
+                .addPatterns(EvtCutsceneTrigger.PATTERNS)
                 .build());
         registry.register(SyntaxRegistry.EXPRESSION, SyntaxInfo.Expression.builder(ExprRepackJoinReason.class, String.class)
                 .supplier(ExprRepackJoinReason::new).addPatterns(ExprRepackJoinReason.PATTERNS).build());

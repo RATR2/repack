@@ -57,7 +57,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     private class Session(
         val cutscene: Cutscene, val saved: Saved, val origin: Location, val cameraId: Int,
-        var tick: Int = 0, var nextEvent: Int = 0, val actors: MutableList<ActorRuntime> = ArrayList(), var skipped: Boolean = false,
+        var camera: Location? = null, var tick: Int = 0, var nextEvent: Int = 0, val actors: MutableList<ActorRuntime> = ArrayList(), var skipped: Boolean = false,
     )
 
     private val definitions = LinkedHashMap<String, Cutscene>()
@@ -72,12 +72,21 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     fun get(name: String): Cutscene? = definitions[name.lowercase()]
 
+    /** Actions other plugins added, run by `call: name` in an event. */
+    private val custom = java.util.concurrent.ConcurrentHashMap<String, CutsceneAction>()
+
+    fun register(name: String, action: CutsceneAction) { custom[name.lowercase()] = action }
+
+    fun unregister(name: String) { custom.remove(name.lowercase()) }
+
     fun isPlaying(player: Player) = sessions.containsKey(player.uniqueId)
 
     /** Whether the player is in a cutscene that keeps them from being hurt. */
     fun isShielded(player: Player) = sessions[player.uniqueId]?.cutscene?.invulnerable == true
 
     fun start() {
+        // Screen effects (shake, ripples, impact frames) are laid out from where the camera looks while a cutscene plays.
+        io.github.ratr2.repack.distortion.ScreenAnchor.camera = { player -> sessions[player.uniqueId]?.camera }
         plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
     }
 
@@ -209,6 +218,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         val pose = CameraPath.at(cutscene.camera, cutscene.spline, t.toDouble())
         val at = worldPose(cutscene, session.origin, pose)
         val players = PacketEvents.getAPI().playerManager
+        session.camera = Location(session.origin.world, at.x, at.y, at.z, at.yaw, at.pitch)
         when {
             t == 0 -> {
                 players.sendPacket(player, WrapperPlayServerBundle())
@@ -334,21 +344,42 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         fun section(): ConfigurationSection = whole.getConfigurationSection(key) ?: org.bukkit.configuration.MemoryConfiguration()
         when (key) {
             "shake" -> section().let { RepackAPI.shake(player, it.getDouble("strength", 0.5), it.getInt("ticks", 20), it.getDouble("rate", 0.5), it.getDouble("balance", 0.5), it.getDouble("roll", 0.3)) }
-            "impact" -> RepackAPI.playImpactScene(player, (value as? String) ?: section().getString("scene") ?: return)
+            "impact" -> {
+                val s = section()
+                val scene = (value as? String) ?: s.getString("scene") ?: return
+                val ticks = s.getInt("ticks", 0)
+                val color = s.getString("color")?.removePrefix("#")?.toIntOrNull(16)
+                if (ticks > 0 || color != null) RepackAPI.playImpactScene(player, scene, ticks, color ?: 0xFFFFFF) else RepackAPI.playImpactScene(player, scene)
+            }
+            "function" -> {
+                val s = section()
+                val name = (value as? String) ?: s.getString("name") ?: return
+                val args = (s.getList("args") ?: emptyList<Any?>()).map { (it as? String)?.let { t -> plugin.guis.text(player, t) } ?: it }
+                if (!plugin.server.pluginManager.isPluginEnabled("Skript")) { plugin.logger.warning("Cutscene ${session.cutscene.name}: function $name needs Skript."); return }
+                SkriptCalls.call(name, player, args)?.let { plugin.logger.warning("Cutscene ${session.cutscene.name}: $it") }
+            }
+            "trigger" -> plugin.server.pluginManager.callEvent(CutsceneTriggerEvent(player, session.cutscene.name, value.toString()))
+            "call" -> {
+                val s = section()
+                val name = ((value as? String) ?: s.getString("name") ?: return).lowercase()
+                val action = custom[name]
+                if (action == null) plugin.logger.warning("Cutscene ${session.cutscene.name}: no plugin has added the action '$name'.")
+                else action.run(player, session.cutscene.name, value, whole)
+            }
             "sound" -> {
                 val s = section()
                 val name = (value as? String) ?: s.getString("name") ?: return
                 player.playSound(player.location, name, SoundCategory.MASTER, s.getDouble("volume", 1.0).toFloat(), s.getDouble("pitch", 1.0).toFloat())
             }
-            "message" -> player.sendMessage(Colors.parse(value.toString()))
+            "message" -> player.sendMessage(Colors.parse(plugin.guis.text(player, value.toString())))
             "title" -> {
                 val s = section()
-                val title: Component = Colors.parse(if (value is String) value else s.getString("title") ?: "")
-                val sub: Component = Colors.parse(s.getString("subtitle") ?: "")
+                val title: Component = Colors.parse(plugin.guis.text(player, if (value is String) value else s.getString("title") ?: ""))
+                val sub: Component = Colors.parse(plugin.guis.text(player, s.getString("subtitle") ?: ""))
                 player.showTitle(Title.title(title, sub, Title.Times.times(Duration.ofMillis(s.getInt("fade-in", 10) * 50L), Duration.ofMillis(s.getInt("stay", 40) * 50L), Duration.ofMillis(s.getInt("fade-out", 10) * 50L))))
             }
             "command" -> for (line in (value as? List<*>)?.map { it.toString() } ?: listOf(value.toString())) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line.removePrefix("/").replace("{player}", player.name))
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line.removePrefix("/").replace("{player}", player.name).let { plugin.guis.text(player, it) })
             }
             "actor" -> section().let { changes ->
                 for (who in changes.getKeys(false)) {
@@ -371,7 +402,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
                 }
             }
             "stop" -> finish(player, skipped = false)
-            else -> plugin.logger.warning("Cutscene ${session.cutscene.name}: '$key' is not an action (shake, impact, sound, message, title, command, actor, stop).")
+            else -> plugin.logger.warning("Cutscene ${session.cutscene.name}: '$key' is not an action (${CutsceneParser.ACTIONS.joinToString()}).")
         }
     }
 
