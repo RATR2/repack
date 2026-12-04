@@ -49,7 +49,9 @@ import java.util.UUID
 class CutsceneManager(private val plugin: Repack) : Listener {
 
     private class Saved(
-        val mode: GameMode, val allowFlight: Boolean, val flying: Boolean, val invisible: Boolean,
+        val mode: GameMode, val allowFlight: Boolean, val flying: Boolean,
+        /** Whether Repack set the invisible flag for the cutscene (so it is the one to clear). Never read from the player: a spectator reads as invisible with the flag off. */
+        val madeInvisible: Boolean,
         val walkSpeed: Float, val flySpeed: Float, val jump: Double?, val location: Location,
     )
 
@@ -114,7 +116,10 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         if (plugin.isLoadingHeld(player) || plugin.limbo.isInLimbo(player)) return "${player.name}'s pack is still loading."
 
         val saved = Saved(
-            player.gameMode, player.allowFlight, player.isFlying, player.isInvisible, player.walkSpeed, player.flySpeed,
+            player.gameMode, player.allowFlight, player.isFlying,
+            // A player who already reads as invisible (a spectator does, with the flag off) is left alone, and so is what they get back.
+            cutscene.bodyDouble && !player.isInvisible,
+            player.walkSpeed, player.flySpeed,
             player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue, player.location.clone(),
         )
         val origin = originOf(cutscene, player)
@@ -123,7 +128,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         val session = Session(cutscene, saved, origin, ScreenCameraIds.next())
         sessions[player.uniqueId] = session
         try {
-            lock(player, cutscene)
+            lock(player, cutscene, saved)
             if (cutscene.origin != null) player.teleport(origin)
             plugin.server.pluginManager.callEvent(CutsceneStartEvent(player, cutscene.name))
         } catch (e: Exception) {
@@ -154,21 +159,21 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         return player.location.clone().also { it.pitch = 0f }
     }
 
-    private fun lock(player: Player, cutscene: Cutscene) {
+    private fun lock(player: Player, cutscene: Cutscene, saved: Saved) {
         // The player stays in their own game mode, so their body is drawn in the shot. With the camera on something that is not a player the client draws no
         // hotbar, health or experience, so the interface is mostly gone without any mode change. They are held still instead, and sneaking skips (see onSneak).
         // Not hurt while it plays is kept by DamageShield (the game's invulnerable flag is the player's own).
         player.walkSpeed = 0f
         player.flySpeed = 0f
         player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = 0.0
-        if (cutscene.bodyDouble) player.isInvisible = true
+        if (saved.madeInvisible) player.isInvisible = true
     }
 
     private fun unlock(player: Player, saved: Saved) {
         player.gameMode = saved.mode
         player.allowFlight = saved.allowFlight
         if (saved.allowFlight && saved.flying) player.isFlying = true
-        player.isInvisible = saved.invisible
+        if (saved.madeInvisible) player.isInvisible = false
         player.walkSpeed = saved.walkSpeed
         player.flySpeed = saved.flySpeed
         player.getAttribute(Attribute.JUMP_STRENGTH)?.let { attribute -> saved.jump?.let { attribute.baseValue = it } }
@@ -177,7 +182,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     private fun remember(player: Player, saved: Saved) {
         player.persistentDataContainer.set(
             savedKey, PersistentDataType.STRING,
-            "${saved.mode.name} false ${saved.allowFlight} ${saved.flying} ${saved.invisible} ${saved.walkSpeed} ${saved.flySpeed} ${saved.jump ?: ""}".trim(),
+            "${saved.mode.name} v2 ${saved.allowFlight} ${saved.flying} ${saved.madeInvisible} ${saved.walkSpeed} ${saved.flySpeed} ${saved.jump ?: ""}".trim(),
         )
     }
 
@@ -380,10 +385,14 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         if (parts.size < 7) return
         runCatching {
             player.gameMode = GameMode.valueOf(parts[0])
-            // The second word was the invulnerable flag an older version saved: it is cleared, since that version set it for the cutscene.
-            player.isInvulnerable = false
+            // "v2" marks this version's save. An older one has the invulnerable flag there, and had set invisible and invulnerable for the cutscene, so both are cleared.
+            if (parts[1] != "v2") {
+                player.isInvulnerable = false
+                player.isInvisible = false
+            } else if (parts[4].toBoolean()) {
+                player.isInvisible = false
+            }
             player.allowFlight = parts[2].toBoolean()
-            player.isInvisible = parts[4].toBoolean()
             player.walkSpeed = parts[5].toFloat()
             player.flySpeed = parts[6].toFloat()
             parts.getOrNull(7)?.toDoubleOrNull()?.let { jump -> player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = jump }

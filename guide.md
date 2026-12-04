@@ -66,6 +66,7 @@ If another plugin that uses the same scheme is installed too, both send their pa
 | `/repack reload [blocks\|config\|host\|all]` | With no argument: reads the block files, rebuilds the pack and pushes it to everyone online. `blocks` only reads the block files, `config` the config, `host` restarts the pack server (use it after changing the port), `all` does all of it. |
 | `/repack build [force\|fresh]` | Only rebuilds the pack. It refuses when a model has errors; `force` builds without those models. `fresh` converts every model again instead of using the cache. |
 | `/repack push [players]` | Publishes the latest build and sends it to the players you name, or to everyone online. They cannot be hurt until it has loaded. |
+| `/repack visible <players>` | Clears the game's invisible flag. Only for players an older Repack left invisible for good (a cutscene started in spectator mode did). |
 | `/repack vulnerable <players>` | Clears the game's invulnerable flag. Only for players an older Repack (1.1.0 and before) left invulnerable for good after login limbo or the loading hold. |
 | `/repack status` | Built and published packs per version, and the pack server. |
 | `/repack give <id> [amount] [players]` | Gives the item that places a block. |
