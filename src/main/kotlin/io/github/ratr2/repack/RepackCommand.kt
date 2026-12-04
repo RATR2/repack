@@ -144,6 +144,7 @@ class RepackCommand(private val plugin: Repack) {
         .then(devTree())
         .then(uploadTree())
         .then(testTree())
+        .then(vulnerableTree())
         .then(skyboxTree())
         .then(guiTree())
         .then(io.github.ratr2.repack.distortion.DistortionCommand(plugin).shakeTree())
@@ -293,6 +294,16 @@ class RepackCommand(private val plugin: Repack) {
         plugin.gui.open(player, io.github.ratr2.repack.gui.HubScreen(plugin.gui, player))
         return Command.SINGLE_SUCCESS
     }
+
+    /** Clears the game's invulnerable flag, for players an older Repack left invulnerable for good (it was set for limbo and the loading hold and not given back). */
+    private fun vulnerableTree() = admin("vulnerable").then(
+        Commands.argument("players", ArgumentTypes.players()).executes {
+            val targets = it.getArgument("players", PlayerSelectorArgumentResolver::class.java).resolve(it.source)
+            targets.forEach { player -> player.isInvulnerable = false }
+            reply(it, "${targets.size} player${if (targets.size == 1) " can" else "s can"} be hurt again.", NamedTextColor.GREEN)
+            Command.SINGLE_SUCCESS
+        },
+    )
 
     private fun suggestSkyboxes(context: CommandContext<CommandSourceStack>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
         val typed = builder.remainingLowerCase

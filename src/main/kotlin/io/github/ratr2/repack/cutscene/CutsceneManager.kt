@@ -49,7 +49,7 @@ import java.util.UUID
 class CutsceneManager(private val plugin: Repack) : Listener {
 
     private class Saved(
-        val mode: GameMode, val invulnerable: Boolean, val allowFlight: Boolean, val flying: Boolean, val invisible: Boolean,
+        val mode: GameMode, val allowFlight: Boolean, val flying: Boolean, val invisible: Boolean,
         val walkSpeed: Float, val flySpeed: Float, val jump: Double?, val location: Location,
     )
 
@@ -71,6 +71,9 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     fun get(name: String): Cutscene? = definitions[name.lowercase()]
 
     fun isPlaying(player: Player) = sessions.containsKey(player.uniqueId)
+
+    /** Whether the player is in a cutscene that keeps them from being hurt. */
+    fun isShielded(player: Player) = sessions[player.uniqueId]?.cutscene?.invulnerable == true
 
     fun start() {
         plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
@@ -111,7 +114,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         if (plugin.isLoadingHeld(player) || plugin.limbo.isInLimbo(player)) return "${player.name}'s pack is still loading."
 
         val saved = Saved(
-            player.gameMode, player.isInvulnerable, player.allowFlight, player.isFlying, player.isInvisible, player.walkSpeed, player.flySpeed,
+            player.gameMode, player.allowFlight, player.isFlying, player.isInvisible, player.walkSpeed, player.flySpeed,
             player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue, player.location.clone(),
         )
         val origin = originOf(cutscene, player)
@@ -154,7 +157,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     private fun lock(player: Player, cutscene: Cutscene) {
         // The player stays in their own game mode, so their body is drawn in the shot. With the camera on something that is not a player the client draws no
         // hotbar, health or experience, so the interface is mostly gone without any mode change. They are held still instead, and sneaking skips (see onSneak).
-        if (cutscene.invulnerable) player.isInvulnerable = true
+        // Not hurt while it plays is kept by DamageShield (the game's invulnerable flag is the player's own).
         player.walkSpeed = 0f
         player.flySpeed = 0f
         player.getAttribute(Attribute.JUMP_STRENGTH)?.baseValue = 0.0
@@ -163,7 +166,6 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     private fun unlock(player: Player, saved: Saved) {
         player.gameMode = saved.mode
-        player.isInvulnerable = saved.invulnerable
         player.allowFlight = saved.allowFlight
         if (saved.allowFlight && saved.flying) player.isFlying = true
         player.isInvisible = saved.invisible
@@ -175,7 +177,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     private fun remember(player: Player, saved: Saved) {
         player.persistentDataContainer.set(
             savedKey, PersistentDataType.STRING,
-            "${saved.mode.name} ${saved.invulnerable} ${saved.allowFlight} ${saved.flying} ${saved.invisible} ${saved.walkSpeed} ${saved.flySpeed} ${saved.jump ?: ""}".trim(),
+            "${saved.mode.name} false ${saved.allowFlight} ${saved.flying} ${saved.invisible} ${saved.walkSpeed} ${saved.flySpeed} ${saved.jump ?: ""}".trim(),
         )
     }
 
@@ -378,7 +380,8 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         if (parts.size < 7) return
         runCatching {
             player.gameMode = GameMode.valueOf(parts[0])
-            player.isInvulnerable = parts[1].toBoolean()
+            // The second word was the invulnerable flag an older version saved: it is cleared, since that version set it for the cutscene.
+            player.isInvulnerable = false
             player.allowFlight = parts[2].toBoolean()
             player.isInvisible = parts[4].toBoolean()
             player.walkSpeed = parts[5].toFloat()

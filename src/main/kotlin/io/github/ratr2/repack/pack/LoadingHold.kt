@@ -31,10 +31,10 @@ import java.util.UUID
  */
 class LoadingHold(private val plugin: Repack) : Listener {
 
-    private class Held(val invulnerable: Boolean, val allowFlight: Boolean, val gravity: Boolean, val hidden: MutableSet<UUID> = HashSet())
+    private class Held(val allowFlight: Boolean, val gravity: Boolean, val hidden: MutableSet<UUID> = HashSet())
 
-    // What a player was before the hold, saved in their own data while it lasts: the hold makes them invulnerable, able to fly and weightless, and a server that stops
-    // during it would save that with them for good. Packed in a byte: 1 invulnerable, 2 may fly, 4 has gravity.
+    // What a player was before the hold, saved in their own data while it lasts: the hold makes them able to fly and weightless, and a server that stops during it
+    // would save that with them for good. Packed in a byte: 2 may fly, 4 has gravity and 8 marks this version's save: a save without it is an older version's, which made the player invulnerable with the game's flag, so that is cleared.
     private val savedKey = org.bukkit.NamespacedKey(plugin, "hold-before")
 
     private val held = HashMap<UUID, Held>()
@@ -50,15 +50,13 @@ class LoadingHold(private val plugin: Repack) : Listener {
         val now = System.currentTimeMillis()
         if (playerId in held || now - (lastHeld[playerId] ?: 0L) < COOLDOWN_MILLIS) return
         lastHeld[playerId] = now
-        // A player in login limbo is invulnerable because of limbo: what they were before it is what to give back.
-        val state = Held(plugin.limboOriginalInvulnerable(player) ?: player.isInvulnerable, player.allowFlight, player.hasGravity())
+        val state = Held(player.allowFlight, player.hasGravity())
         held[playerId] = state
         player.persistentDataContainer.set(
             savedKey, org.bukkit.persistence.PersistentDataType.BYTE,
-            ((if (state.invulnerable) 1 else 0) or (if (state.allowFlight) 2 else 0) or (if (state.gravity) 4 else 0)).toByte(),
+            (8 or (if (state.allowFlight) 2 else 0) or (if (state.gravity) 4 else 0)).toByte(),
         )
 
-        player.isInvulnerable = true
         // Held in the air: no falling, and allowed to hover so the server's flying check does not kick them while their client is frozen.
         player.allowFlight = true
         player.setGravity(false)
@@ -82,7 +80,6 @@ class LoadingHold(private val plugin: Repack) : Listener {
             player.isFlying = false
             player.allowFlight = false
         }
-        if (!state.invulnerable) player.isInvulnerable = false
     }
 
     fun endAll() {
@@ -112,7 +109,8 @@ class LoadingHold(private val plugin: Repack) : Listener {
         // A hold that never ended (the server stopped during it): the player gets back what they had.
         val saved = player.persistentDataContainer.get(savedKey, org.bukkit.persistence.PersistentDataType.BYTE)?.toInt() ?: return
         player.persistentDataContainer.remove(savedKey)
-        player.isInvulnerable = saved and 1 != 0
+        // An older version also made them invulnerable with the game's flag, and saved what it was before; reading that was not reliable, so the flag is cleared.
+        if (saved and 8 == 0) player.isInvulnerable = false
         player.setGravity(saved and 4 != 0)
         if (saved and 2 == 0) {
             player.isFlying = false

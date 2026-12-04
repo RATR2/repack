@@ -80,8 +80,9 @@ class Repack : JavaPlugin() {
 
     lateinit var limbo: io.github.ratr2.repack.pack.LoginLimbo
 
-    /** What a player in login limbo was before it (limbo makes them invulnerable), or null when they are not in limbo. */
-    fun limboOriginalInvulnerable(player: org.bukkit.entity.Player): Boolean? = if (::limbo.isInitialized) limbo.originalInvulnerable(player) else null
+    /** Whether Repack keeps this player from being hurt now: in login limbo, in the loading hold, or in a cutscene that is invulnerable (see DamageShield). */
+    fun isShielded(player: org.bukkit.entity.Player): Boolean =
+        (::limbo.isInitialized && limbo.isInLimbo(player)) || isLoadingHeld(player) || (::cutscenes.isInitialized && cutscenes.isShielded(player))
 
     /** Whether the loading hold (the freeze while a pack loads) has the player. */
     fun isLoadingHeld(player: org.bukkit.entity.Player): Boolean = ::hold.isInitialized && hold.isHeld(player)
@@ -162,6 +163,7 @@ class Repack : JavaPlugin() {
         limbo = io.github.ratr2.repack.pack.LoginLimbo(this) { sender.willSend(it) }
         server.pluginManager.registerEvents(limbo, this)
         server.pluginManager.registerEvents(hold, this)
+        server.pluginManager.registerEvents(io.github.ratr2.repack.pack.DamageShield(this), this)
         startRipples()
         startSkyboxes()
         serverVersionNotice()

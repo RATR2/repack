@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> Boolean) : Listener {
 
-    private class State(val wasInvulnerable: Boolean, val joinMessage: Component?, val timeout: BukkitTask)
+    private class State(val joinMessage: Component?, val timeout: BukkitTask)
 
     /** Players whose join was never announced (limbo.send-join-message is false), so their quit is not announced either. */
     private val quietQuits = OneShotSet<UUID>()
@@ -41,8 +41,8 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
     // Read from the chat thread as well as the main one.
     private val inLimbo = ConcurrentHashMap<UUID, State>()
 
-    // What a player's invulnerability was before limbo, saved in their own data: if the server stops in limbo, the flag limbo set is saved with the player, and
-    // this is how the next join knows to put it back instead of taking "invulnerable" for how they were.
+    // Older versions made a player in limbo invulnerable with the game's flag and saved what it was before in their own data under this key. Nothing is set on the player
+    // now (see DamageShield), so a key found at join is a flag an older version left, and it is cleared.
     private val wasInvulnerableKey = NamespacedKey(plugin, "limbo-was-invulnerable")
 
     /** Players whose client has not yet answered about the pack, with the task that gives up on it: they are owed a [RepackJoinEvent], limbo or not. */
@@ -50,17 +50,14 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
 
     fun isInLimbo(player: Player) = inLimbo.containsKey(player.uniqueId)
 
-    /** What a player in limbo was before it (so the loading hold does not take limbo's invulnerability for theirs); null when they are not in limbo. */
-    fun originalInvulnerable(player: Player): Boolean? = inLimbo[player.uniqueId]?.wasInvulnerable
-
     private val enabled get() = plugin.config.getBoolean("limbo.enabled", true)
 
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onJoin(event: PlayerJoinEvent) {
         val player = event.player
-        // A flag left by a limbo that never ended (the server stopped or crashed): the player gets back what they had.
-        player.persistentDataContainer.get(wasInvulnerableKey, PersistentDataType.BYTE)?.let { saved ->
-            player.isInvulnerable = saved.toInt() != 0
+        // A flag left by a limbo of an older version that never ended (the server stopped or crashed): it made them invulnerable, so that is undone.
+        if (player.persistentDataContainer.has(wasInvulnerableKey, PersistentDataType.BYTE)) {
+            player.isInvulnerable = false
             player.persistentDataContainer.remove(wasInvulnerableKey)
         }
         // Someone who joins while others are in limbo must not see them either.
@@ -83,10 +80,7 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
         val original = event.joinMessage()
         event.joinMessage(null)
         for (other in plugin.server.onlinePlayers) if (other != player) other.hidePlayer(plugin, player)
-        val was = player.isInvulnerable
-        inLimbo[player.uniqueId] = State(was, original, timeout)
-        player.persistentDataContainer.set(wasInvulnerableKey, PersistentDataType.BYTE, if (was) 1 else 0)
-        player.isInvulnerable = true
+        inLimbo[player.uniqueId] = State(original, timeout)
     }
 
     private fun fire(player: Player, reason: RepackJoinEvent.Reason) {
@@ -105,7 +99,7 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
         if (state == null && waiting == null) return
         if (!player.isOnline) return
         if (state != null) {
-            restore(player, state, keepInvulnerable = plugin.isLoadingHeld(player))
+            restore(player)
             // With the plugin stopping nothing more can be scheduled or announced.
             if (!plugin.isEnabled) return
             // A join message that something else cleared before limbo (a vanish plugin) stays unsent, whatever limbo.join-message says.
@@ -119,9 +113,7 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
         fire(player, reason)
     }
 
-    private fun restore(player: Player, state: State, keepInvulnerable: Boolean) {
-        if (!keepInvulnerable) player.isInvulnerable = state.wasInvulnerable
-        player.persistentDataContainer.remove(wasInvulnerableKey)
+    private fun restore(player: Player) {
         for (other in plugin.server.onlinePlayers) if (other != player) other.showPlayer(plugin, player)
     }
 
@@ -144,7 +136,7 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
         if (quietQuits.take(event.player.uniqueId)) event.quitMessage(null)
         val state = inLimbo.remove(event.player.uniqueId) ?: return
         state.timeout.cancel()
-        restore(event.player, state, keepInvulnerable = false)
+        restore(event.player)
         // Nobody was told this player joined, so nobody is told they left.
         event.quitMessage(null)
     }
@@ -167,7 +159,7 @@ class LoginLimbo(private val plugin: Repack, private val willSend: (Player) -> B
             val state = inLimbo.remove(id) ?: continue
             runCatching { state.timeout.cancel() }
             val player = plugin.server.getPlayer(id) ?: continue
-            runCatching { restore(player, state, keepInvulnerable = false) }.onFailure { plugin.logger.warning("Could not bring ${player.name} out of login limbo: ${it.message}") }
+            runCatching { restore(player) }.onFailure { plugin.logger.warning("Could not bring ${player.name} out of login limbo: ${it.message}") }
         }
     }
 
