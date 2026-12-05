@@ -381,3 +381,9 @@ A shared GUI (`shared: true`) is one inventory shown to everyone, so it is drawn
 - **Clicking the block does the proxy's job (a menu opens).** Set `proxy.vanilla-interaction: false`, which is the default.
 - **A GUI does not open or shows an error.** `/repack gui reload` prints what is wrong with each file, with the file's name. A new or changed picture needs `/repack build` before its screen shows; until then the GUI shows its title as plain text.
 - **Something else is wrong.** Set `debug: true`, repeat the action, and read the console.
+
+## Sidebar and tab list
+
+`hud:` in config.yml draws a sidebar and a tab list (header, footer and each player's name) with placeholders. Both are off until you enable them. Text takes `&` colors, `<#rrggbb>`, `<fx:name>`, any character (an icon or a pack glyph as `"\uE000"` in quotes) and `{player}`, `{displayname}`, `{online}`, `{max}`, `{tps}`, `{mspt}`, `{ram}`, `{ram_max}`, `{ram_percent}`, `{ping}`, `{world}`, `{x}`, `{y}`, `{z}`, `{time}`, plus PlaceholderAPI's `%placeholders%`. The sidebar has up to 15 lines and is sent to each player as packets, so the server's scoreboard and players' teams are untouched. `update` is the ticks between updates; the config reloads with `/repack reload`.
+
+If TAB or another plugin that draws the sidebar or tab list is installed, or something else shows a sidebar, Repack switches that part off for the run and tells the console and operators (`repack.admin`) what to turn off. `hud.ignore-conflicts: true` runs both anyway.

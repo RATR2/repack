@@ -144,6 +144,37 @@ dev:
   # The address the uploader's own server listens on; empty is every address. Use 127.0.0.1 to reach it through a reverse proxy on the same machine only.
   bind: ""
 
+# A sidebar (scoreboard) and a tab list written here, with placeholders. Both are off until enabled. Text takes & colors, <#rrggbb>, <fx:name>, any character
+# (icons and pack glyphs: "\uE000" in quotes) and these placeholders: {player} {displayname} {online} {max} {tps} {mspt} {ram} {ram_max} {ram_percent}
+# {ping} {world} {x} {y} {z} {time}, and PlaceholderAPI's %placeholders% when it is installed. Reload the config to apply changes.
+# The sidebar is sent to each player as packets, so the server's scoreboard and players' teams are untouched.
+# When TAB or another plugin that uses the same thing is found, Repack switches that part off for the run and tells the console and operators.
+hud:
+  # true: do not look for other plugins, and run alongside them (they may fight over the sidebar or tab list).
+  ignore-conflicts: false
+  tablist:
+    enabled: false
+    # One entry per line.
+    header:
+      - "&6My server"
+    footer:
+      - "&7{online}/{max} online  &8|  &7{tps} TPS  &8|  &7{ram}/{ram_max} MB"
+    # How each player is named in the list. Empty leaves the names alone.
+    name: ""
+    # Ticks between updates.
+    update: 20
+  sidebar:
+    enabled: false
+    title: "&6&lMy server"
+    # Up to 15 lines, top to bottom.
+    lines:
+      - "&7{player}"
+      - ""
+      - "&fOnline: &a{online}"
+      - "&fPing: &a{ping}ms"
+      - "&fRAM: &a{ram_percent}%"
+    update: 20
+
 workflow:
   # Rebuild the pack when a model or block file changes, a few seconds after the last save. This is silent: nobody online is sent anything.
   # /repack reload builds and pushes the pack to everyone online, and /repack push [player] pushes the pack that was built.

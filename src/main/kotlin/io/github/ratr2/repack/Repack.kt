@@ -128,6 +128,8 @@ class Repack : JavaPlugin() {
     lateinit var dimensions: io.github.ratr2.repack.dimension.Dimensions
         private set
 
+    lateinit var hud: io.github.ratr2.repack.hud.Hud
+
     lateinit var cutscenes: io.github.ratr2.repack.cutscene.CutsceneManager
         private set
 
@@ -201,6 +203,8 @@ class Repack : JavaPlugin() {
         server.pluginManager.registerEvents(cutscenes, this)
         cutscenes.start()
         cutscenes.load().forEach { logger.warning(it) }
+        hud = io.github.ratr2.repack.hud.Hud(this)
+        hud.start()
         dimensions = io.github.ratr2.repack.dimension.Dimensions(this)
         dimensions.start()
         server.scheduler.runTask(this, Runnable { dimensions.load().forEach { logger.warning(it) } })
@@ -231,6 +235,7 @@ class Repack : JavaPlugin() {
 
     override fun onDisable() {
         if (::cutscenes.isInitialized) runCatching { cutscenes.stopAll() }
+        if (::hud.isInitialized) runCatching { hud.stop() }
         RepackAPI.plugin = null
         io.github.ratr2.repack.distortion.DistortionAPI.manager = null
         ripples?.clear()
