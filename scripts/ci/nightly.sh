@@ -38,7 +38,13 @@ fi
 # The technical version: 0.1.2-SNAPSHOT becomes 0.1.2-snapshot-nightly.
 BASE=$(grep -E '^version=' gradle.properties | head -1 | cut -d= -f2 | tr '[:upper:]' '[:lower:]')
 VERSION="${BASE}-nightly"
-./gradlew build -Pversion="$VERSION" --console=plain
+# Maven Central now and then answers 429 (too many requests) to a runner; a second try a little later gets through.
+for attempt in 1 2 3; do
+    ./gradlew build -Pversion="$VERSION" --console=plain && break
+    [ "$attempt" = 3 ] && exit 1
+    echo "The build failed (try $attempt of 3); trying again." >&2
+    sleep $((attempt * 30))
+done
 JAR="build/libs/repack-${VERSION}.jar"
 test -f "$JAR"
 
