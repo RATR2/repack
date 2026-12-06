@@ -370,6 +370,48 @@ object RepackAPI {
     @JvmStatic
     fun rebuildPack() { onMain(Unit) { it.rebuildAndPush { } } }
 
+    // ---- Glyphs and pack conflicts ----
+
+    /**
+     * Asks Repack for a character that shows [image] in text, and returns it (null when the id, the picture or the font is not acceptable, or no character is left).
+     * Repack picks the character, never gives one twice, remembers it across restarts (`glyphs.yml`), and avoids what the other packs on the server draw, so a plugin
+     * keeps no list of its own. The same id gets the same character again. Show it with [glyph]. It takes effect at the next build and push ([rebuildPack]).
+     * [height] is the height on screen in the game's pixels (0: the picture's own) and [ascent] how far it stands above the baseline (default: its height).
+     * [font] is `repack:glyphs` by default (which only Repack writes to), or `minecraft:default` when the picture has to show without a font set, as in chat.
+     * Ids should start with the plugin's name (`ethereal:coin`).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun registerGlyph(id: String, image: java.awt.image.BufferedImage, height: Int = 0, ascent: Int = Int.MIN_VALUE, font: String = "repack:glyphs"): String? {
+        val key = runCatching { net.kyori.adventure.key.Key.key(font) }.getOrNull() ?: return null
+        return io.github.ratr2.repack.pack.Glyphs.register(id, image, height, ascent, key)?.char?.toString()
+    }
+
+    /** The text that shows a registered glyph, with its font set. Null when it is not registered. */
+    @JvmStatic
+    fun glyph(id: String): net.kyori.adventure.text.Component? = io.github.ratr2.repack.pack.Glyphs.get(id)?.let(io.github.ratr2.repack.pack.Glyphs::component)
+
+    /** The character of a registered glyph, as a one character text, or null. Use [glyph] unless you build the text yourself. */
+    @JvmStatic
+    fun glyphCharacter(id: String): String? = io.github.ratr2.repack.pack.Glyphs.get(id)?.char?.toString()
+
+    @JvmStatic
+    fun unregisterGlyph(id: String): Boolean = io.github.ratr2.repack.pack.Glyphs.unregister(id)
+
+    /** Removes every glyph whose id starts with [prefix], such as `ethereal:`, when the plugin disables. The characters stay reserved for the ids. */
+    @JvmStatic
+    fun unregisterGlyphs(prefix: String): Int = io.github.ratr2.repack.pack.Glyphs.unregisterAll(prefix)
+
+    @JvmStatic
+    fun glyphIds(): List<String> = io.github.ratr2.repack.pack.Glyphs.all().map { it.id }
+
+    /**
+     * What Repack's pack and the other packs it hosts do to each other: a file in two packs (one replaces the other, and a text shader in another pack stops Repack's
+     * text markers, effects and pictures) and a character two packs draw in the same font. One sentence each; empty when there is nothing, and before the first build.
+     */
+    @JvmStatic
+    fun packConflicts(): List<String> = onMain(emptyList()) { it.packConflicts() }
+
     // ---- Cutscenes ----
 
     /** The ids of the cutscenes in `cutscenes/`. */

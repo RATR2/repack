@@ -63,6 +63,17 @@ class RepackCommand(private val plugin: Repack) {
         .then(io.github.ratr2.repack.cutscene.CutsceneCommand(plugin).tree())
         .then(admin("status").executes(::status))
         .then(
+            admin("glyphs").executes {
+                val glyphs = io.github.ratr2.repack.pack.Glyphs.all()
+                reply(it, if (glyphs.isEmpty()) "No plugin has registered a glyph." else "Glyphs: " + glyphs.joinToString { g -> "${g.id} U+%04X (${g.font.asString()})".format(g.codepoint) }, NamedTextColor.YELLOW)
+                val pictures = io.github.ratr2.repack.pack.Pictures.all()
+                if (pictures.isNotEmpty()) reply(it, "Animated pictures: ${pictures.joinToString { p -> p.id }}", NamedTextColor.YELLOW)
+                val conflicts = plugin.packConflicts()
+                if (conflicts.isEmpty()) reply(it, "No pack conflicts found.", NamedTextColor.GREEN) else conflicts.take(MAX_LINES).forEach { c -> reply(it, c, NamedTextColor.RED) }
+                Command.SINGLE_SUCCESS
+            }
+        )
+        .then(
             admin("place").then(
                 Commands.argument("id", StringArgumentType.word())
                     .suggests(::suggestIds)

@@ -19,6 +19,9 @@ class ExtraPacks(
 
     class Pack(val name: String, val id: UUID, val file: File, val sha1: String, private val bytes: ByteArray) {
         fun read(): ByteArray = bytes
+
+        /** Its files and the characters of its fonts, read once. */
+        val contents: PackContents by lazy { PackContents.scan(bytes) }
     }
 
     private val cache = ConcurrentHashMap<String, Pack>()

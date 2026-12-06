@@ -155,6 +155,8 @@ class Repack : JavaPlugin() {
             { config.getBoolean("resource-pack.send-bettermodel", true) && server.pluginManager.isPluginEnabled("BetterModel") },
             { logger.warning("resource-pack.extra: $it") },
         )
+        io.github.ratr2.repack.pack.Glyphs.load(File(dataFolder, "glyphs.yml"))
+        io.github.ratr2.repack.pack.Glyphs.occupied = { font -> extraPacks.all().flatMapTo(HashSet()) { it.contents.glyphs[font].orEmpty() } }
         host = SharedHost(this, "repack", 8086) { name -> store.file(name.removeSuffix(".zip"))?.readBytes() ?: extraPacks.bytes(name) }.also { if (sending) it.start() }
         val versions = ClientVersions(this)
         clientVersions = versions
@@ -567,6 +569,23 @@ class Repack : JavaPlugin() {
     var exportedTo: String? = null
         private set
 
+    @Volatile
+    private var ownContents: io.github.ratr2.repack.pack.PackContents? = null
+
+    private val reportedConflicts = HashSet<String>()
+
+    /** What Repack's last built pack and the extra packs it hosts do to each other (files that replace each other, characters two packs draw). Empty before the first build. */
+    fun packConflicts(): List<String> {
+        val own = ownContents ?: return emptyList()
+        val sources = listOf(io.github.ratr2.repack.pack.PackConflicts.Source("Repack", own)) + extraPacks.all().map { io.github.ratr2.repack.pack.PackConflicts.Source(it.name, it.contents) }
+        return io.github.ratr2.repack.pack.PackConflicts.find(sources)
+    }
+
+    /** Warns about the conflicts nobody has been told about yet. */
+    fun reportPackConflicts() {
+        packConflicts().filter { reportedConflicts.add(it) }.forEach { logger.warning("Pack conflict: $it") }
+    }
+
     fun rebuildAndPush(force: Boolean = false, done: (BuildReport) -> Unit) {
         rebuild(force) { report ->
             if (!sending) {
@@ -653,7 +672,7 @@ class Repack : JavaPlugin() {
                     val loadedSkies = io.github.ratr2.repack.sky.SkyboxDefinitions.load(skyboxesFolder).also { skies = it }
                     val skyAssets = io.github.ratr2.repack.sky.SkyboxShaders.assets(loadedSkies.definitions)
                     val eraShaders = PackEra.entries.associateWith { era ->
-                        (if (shaders) EraAssets.files(file, era, effects, textRules, pictures) else emptyMap()) + io.github.ratr2.repack.pack.Pictures.files(pictures) + io.github.ratr2.repack.sky.SkyboxShaders.files(era, loadedSkies.definitions)
+                        (if (shaders) EraAssets.files(file, era, effects, textRules, pictures) else emptyMap()) + io.github.ratr2.repack.pack.Pictures.files(pictures) + io.github.ratr2.repack.pack.Glyphs.files() + io.github.ratr2.repack.sky.SkyboxShaders.files(era, loadedSkies.definitions)
                     }
                     zips = PackEra.entries.associateWith { era ->
                         progress.update(PARSE_SHARE + (ZIP_SHARE - PARSE_SHARE) * era.ordinal / PackEra.entries.size, "zipping the ${era.id} pack")
@@ -665,6 +684,7 @@ class Repack : JavaPlugin() {
                         files["pack.png"] = PackBuilder.icon()
                         PackBuilder.zip(files)
                     }
+                    ownContents = io.github.ratr2.repack.pack.PackContents.scan(zips!!.getValue(PackEra.newest))
                     if (exportTo != null) {
                         universal = PackBuilder.universal(library.files.getValue(PackVariant.LEGACY) + skyAssets, library.files.getValue(PackVariant.MODERN) + skyAssets, gui, eraShaders)
                     }
@@ -698,6 +718,7 @@ class Repack : JavaPlugin() {
                 }
                 progress.update(ZIP_SHARE, "loading the block files")
                 itemWarnings.forEach { logger.warning(it) }
+                if (zips != null) reportPackConflicts()
                 guiFiles?.let { loaded ->
                     guiPictureErrors.forEach { logger.warning(it) }
                     if (zips != null) {
