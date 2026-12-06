@@ -322,6 +322,54 @@ object RepackAPI {
     @JvmStatic
     fun textRuleIds(): List<String> = TextRules.all().map { it.id }
 
+    // ---- Animated pictures ----
+
+    /**
+     * Registers a sheet of [frames] (1 to 64 pictures of one size, up to 512 pixels) that plays at one frame per [ticksPerFrame] game ticks, and returns its [id]
+     * (null when the id, the frames or a number is not acceptable, or all 64 sheets are used). Show it with [animatedPicture]. The client picks the frame from the
+     * game clock in the pack's text shader, so what the server sends is the text once and nothing per frame. It takes effect at the next build and push of the pack
+     * ([rebuildPack]); before that the text shows the font's missing glyph. Registering an id again replaces the sheet and keeps its glyphs.
+     *
+     * [height] is the height on screen in the game's pixels (0: the frame's own, the width keeps the proportions); [ascent] how far it stands above the text's baseline
+     * (default: its height, so it sits on the baseline); [phase] moves the animation along the game clock, in ticks, 0 to 23999. The clock is the world's, so the
+     * animation does not start at frame 0 for each viewer; a picture whose frames times ticks do not divide 24000 jumps once a day. Clients before 1.21.6 show the first
+     * frame. Ids should start with the plugin's name (`ethereal:flame`); call [unregisterAnimatedPictures] with `ethereal:` when the plugin disables.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun registerAnimatedPicture(id: String, frames: List<java.awt.image.BufferedImage>, ticksPerFrame: Int, height: Int = 0, ascent: Int = Int.MIN_VALUE, phase: Int = 0): String? =
+        io.github.ratr2.repack.pack.Pictures.register(id, frames, ticksPerFrame, height, ascent, phase)?.id
+
+    /**
+     * The text that draws a registered picture: for a GUI title (`LiveGui.title(component)`, or after [pictureShift] to place it), a text display's text or a chat
+     * line. Its font is `repack:pictures`. Null when there is no such picture. Do not set a color on it: the shader draws the picture as it is.
+     */
+    @JvmStatic
+    fun animatedPicture(id: String): net.kyori.adventure.text.Component? = io.github.ratr2.repack.pack.Pictures.get(id)?.let(io.github.ratr2.repack.pack.Pictures::component)
+
+    /** The size on screen of a registered picture in the game's pixels (width, height), or null. */
+    @JvmStatic
+    fun animatedPictureSize(id: String): IntArray? = io.github.ratr2.repack.pack.Pictures.get(id)?.let { intArrayOf(it.width, it.height) }
+
+    /** Text that moves the cursor sideways by [pixels] (negative: left) in the pictures' font, to put a picture where it belongs in a title. */
+    @JvmStatic
+    fun pictureShift(pixels: Int): net.kyori.adventure.text.Component = io.github.ratr2.repack.pack.Pictures.shift(pixels)
+
+    /** Removes a picture. Text that still has it shows nothing after the next build. */
+    @JvmStatic
+    fun unregisterAnimatedPicture(id: String): Boolean = io.github.ratr2.repack.pack.Pictures.unregister(id)
+
+    /** Removes every picture whose id starts with [prefix], such as `ethereal:`. Returns how many. */
+    @JvmStatic
+    fun unregisterAnimatedPictures(prefix: String): Int = io.github.ratr2.repack.pack.Pictures.unregisterAll(prefix)
+
+    @JvmStatic
+    fun animatedPictureIds(): List<String> = io.github.ratr2.repack.pack.Pictures.all().map { it.id }
+
+    /** Builds the pack and sends it to everyone, as `/repack reload` does, so changed pictures and text rules reach players. */
+    @JvmStatic
+    fun rebuildPack() { onMain(Unit) { it.rebuildAndPush { } } }
+
     // ---- Cutscenes ----
 
     /** The ids of the cutscenes in `cutscenes/`. */

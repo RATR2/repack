@@ -645,14 +645,15 @@ class Repack : JavaPlugin() {
                     ruleErrors.forEach { logger.warning(it) }
                     val effects = TextEffects.snippet(rules)
                     val textRules = TextRules.snippet()
-                    val shaders = snap.getBoolean("distortion.enabled", true) || effects != null || textRules != null
+                    val pictures = io.github.ratr2.repack.pack.Pictures.all()
+                    val shaders = snap.getBoolean("distortion.enabled", true) || effects != null || textRules != null || pictures.isNotEmpty()
                     val loadedGuis = io.github.ratr2.repack.menu.GuiLoader.load(guisFolder).also { guiFiles = it }
                     val gui = GuiPack.files() + io.github.ratr2.repack.menu.GuiBackgrounds.files(loadedGuis.definitions.values, guisFolder, guiPictureErrors) +
                         io.github.ratr2.repack.item.ItemAssets.files(itemsNow, itemsFolder, itemWarnings)
                     val loadedSkies = io.github.ratr2.repack.sky.SkyboxDefinitions.load(skyboxesFolder).also { skies = it }
                     val skyAssets = io.github.ratr2.repack.sky.SkyboxShaders.assets(loadedSkies.definitions)
                     val eraShaders = PackEra.entries.associateWith { era ->
-                        (if (shaders) EraAssets.files(file, era, effects, textRules) else emptyMap()) + io.github.ratr2.repack.sky.SkyboxShaders.files(era, loadedSkies.definitions)
+                        (if (shaders) EraAssets.files(file, era, effects, textRules, pictures) else emptyMap()) + io.github.ratr2.repack.pack.Pictures.files(pictures) + io.github.ratr2.repack.sky.SkyboxShaders.files(era, loadedSkies.definitions)
                     }
                     zips = PackEra.entries.associateWith { era ->
                         progress.update(PARSE_SHARE + (ZIP_SHARE - PARSE_SHARE) * era.ordinal / PackEra.entries.size, "zipping the ${era.id} pack")

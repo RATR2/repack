@@ -113,6 +113,16 @@ class LiveGui internal constructor(
     /** The title it opens with from now on; a screen that is already open keeps its title, since the game cannot change a styled one. */
     fun title(text: String): LiveGui {
         title = text
+        titleOverride = null
+        stale = true
+        return this
+    }
+
+    private var titleOverride: net.kyori.adventure.text.Component? = null
+
+    /** A title that is already a component, with its own font and colors (an animated picture from RepackAPI.animatedPicture, for one). It replaces the text title until [title] sets text again. */
+    fun title(component: net.kyori.adventure.text.Component): LiveGui {
+        titleOverride = component
         stale = true
         return this
     }
@@ -135,6 +145,7 @@ class LiveGui internal constructor(
     }
 
     private fun titleFor(viewer: Player?): net.kyori.adventure.text.Component {
+        titleOverride?.let { return it }
         val glyph = background?.let { bg -> manager.glyphFor(GuiBackgrounds.ShapeKey(bg.image, kind, if (kind == GuiKind.CHEST) rows else 0, bg.holes)) }
         return if (glyph != null) GuiBackgrounds.title(glyph) else Colors.parse(manager.text(viewer, title))
     }
