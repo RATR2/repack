@@ -19,7 +19,7 @@ object EraAssets {
         }
         val textShaders = listOf("assets/minecraft/shaders/core/rendertype_text.vsh", "assets/minecraft/shaders/core/text.vsh")
         // The rules go in first: the effects then read the rule's real color, so a rule can name an effect trigger.
-        val rulesAndPictures = Pictures.merge(textRules, Pictures.snippet(pictures, clock = TextEffects.supports(era)))
+        val rulesAndPictures = Pictures.merge(textRules, Pictures.snippet(pictures, clock = TextEffects.supports(era), rules = if (textRules != null) TextRules.all() else emptyList()))
         if (rulesAndPictures != null) {
             for (path in textShaders) {
                 val shader = files[path] ?: continue

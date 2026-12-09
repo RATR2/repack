@@ -46,6 +46,8 @@ object Pictures {
     class Picture(
         val id: String, val sheet: Int, val frames: List<ByteArray>, val ticksPerFrame: Int, val phase: Int,
         val width: Int, val height: Int, val ascent: Int, val advance: Int,
+        /** The id of a text rule whose anchor moves the picture, or null to leave it where the text puts it. */
+        val rule: String? = null,
     ) {
         fun marker(frame: Int): Int = (SIGNATURE shl 16) or (sheet shl 8) or frame
     }
@@ -62,11 +64,14 @@ object Pictures {
 
     /**
      * Registers or replaces a picture. Replacing keeps the sheet, so text already written with it stays valid. [height] is the height on screen in the game's
-     * pixels (0: the height of a frame), and the width keeps the frame's proportions. [phase] moves the animation along the game clock, in ticks. Returns the
+     * pixels (0: the height of a frame), and the width keeps the frame's proportions. [phase] moves the animation along the game clock, in ticks. [rule] is the id of a
+     * text rule: the shader then moves the picture the way it moves text of that rule's marker color (the picture is drawn where the text puts it, and the rule's
+     * move from its source to its anchor, and its scale, are applied to it), so a picture can be anchored to a corner of the screen like the text is. Returns the
      * picture, or null when the id is malformed, the frames are not 1 to 64 pictures of one size up to 512 pixels, a number is out of range or all 64 sheets are used.
      */
     @Synchronized
-    fun register(id: String, frames: List<BufferedImage>, ticksPerFrame: Int, height: Int = 0, ascent: Int = Int.MIN_VALUE, phase: Int = 0): Picture? {
+    fun register(id: String, frames: List<BufferedImage>, ticksPerFrame: Int, height: Int = 0, ascent: Int = Int.MIN_VALUE, phase: Int = 0, rule: String? = null): Picture? {
+        if (rule != null && !ID.matches(rule)) return null
         if (!ID.matches(id) || frames.isEmpty() || frames.size > MAX_FRAMES || ticksPerFrame !in 1..MAX_TICKS || phase !in 0 until DAY) return null
         val w = frames[0].width
         val h = frames[0].height
@@ -76,7 +81,7 @@ object Pictures {
         val standing = if (ascent == Int.MIN_VALUE) shown else ascent
         if (standing !in -MAX_SIZE..MAX_SIZE) return null
         val sheet = pictures[id]?.sheet ?: free() ?: return null
-        val picture = Picture(id, sheet, frames.map(::encode), ticksPerFrame, phase, scaled(w, shown, h), shown, standing, advanceOf(w, shown, h))
+        val picture = Picture(id, sheet, frames.map(::encode), ticksPerFrame, phase, scaled(w, shown, h), shown, standing, advanceOf(w, shown, h), rule)
         pictures[id] = picture
         version++
         return picture
@@ -180,16 +185,29 @@ object Pictures {
      * The shader part. With [clock] the frame follows the game clock (GameTime, a fraction of a 24000 tick day: a picture whose frames times ticks
      * do not divide 24000 jumps once a day); without it, the first frame is shown. The call goes after the text rules' own, which declare textPos and textColor.
      */
-    fun snippet(list: List<Picture>, clock: Boolean): TextRules.Snippet? {
+    fun snippet(list: List<Picture>, clock: Boolean, rules: List<TextRules.Rule> = emptyList()): TextRules.Snippet? {
         if (list.isEmpty()) return null
         val n = list.size
+        // The index of each picture's rule in the rules' own tables (the order the text rules' snippet is written in), or -1.
+        val ruleIndex = list.map { picture -> rules.indexOfFirst { it.id == picture.rule } }
+        val anchored = ruleIndex.any { it >= 0 }
         fun ints(name: String, value: (Picture) -> Int) = "const int $name[$n] = int[](\n" + list.joinToString(",\n") { "    ${value(it)}" } + "\n);\n"
         val frame = if (clock) "int frame = ((int(floor(GameTime * 24000.0)) + PICTURE_PHASE[sheet]) / PICTURE_TICKS[sheet]) % PICTURE_FRAMES[sheet];" else "int frame = 0;"
+        val moveRule = if (!anchored) "" else (
+            "|        int r = PICTURE_RULE[sheet];\n" +
+                "|        if (r >= 0 && ProjMat[3][3] == 1.0) {\n" +
+                "|            vec2 gui = vec2(2.0 / ProjMat[0][0], -2.0 / ProjMat[1][1]);\n" +
+                "|            vec2 from = RULE_FROM[r] * gui + RULE_FROM_PX[r];\n" +
+                "|            vec2 to = RULE_TO[r] * gui + RULE_TO_PX[r];\n" +
+                "|            pos.xy = to + (pos.xy - from) * RULE_SCALE[r];\n" +
+                "|        }"
+            )
         val definitions = buildString {
             append("// Animated pictures registered through RepackAPI.registerAnimatedPicture.\n#define PICTURE_COUNT $n\n\n")
             append(ints("PICTURE_FRAMES") { it.frames.size }).append('\n')
             append(ints("PICTURE_TICKS") { it.ticksPerFrame }).append('\n')
             append(ints("PICTURE_PHASE") { it.phase }).append('\n')
+            if (anchored) append("const int PICTURE_RULE[$n] = int[](\n" + ruleIndex.joinToString(",\n") { "    $it" } + "\n);\n\n")
             append(
                 """
                 |// A frame is drawn in 0xF2, the sheet, the frame; its drop shadow is a quarter of each channel. Only the current frame is drawn, in its own colors.
@@ -199,6 +217,7 @@ object Pictures {
                 |        int sheet = b.g;
                 |        $frame
                 |        c = b.b == frame ? vec4(1.0, 1.0, 1.0, c.a) : vec4(0.0);
+$moveRule
                 |    } else if (b.r == ${SIGNATURE / 4} && b.g < 16 && b.b < 16) {
                 |        c = vec4(0.0);
                 |    }

@@ -334,11 +334,14 @@ object RepackAPI {
      * (default: its height, so it sits on the baseline); [phase] moves the animation along the game clock, in ticks, 0 to 23999. The clock is the world's, so the
      * animation does not start at frame 0 for each viewer; a picture whose frames times ticks do not divide 24000 jumps once a day. Clients before 1.21.6 show the first
      * frame. Ids should start with the plugin's name (`ethereal:flame`); call [unregisterAnimatedPictures] with `ethereal:` when the plugin disables.
+     *
+     * [rule] is the id of a text rule ([registerTextRule]): the picture is then moved by that rule, from where the text puts it to the rule's anchor plus its offset (and
+     * scaled by the rule's scale), so it can sit at a corner of the screen like text of the rule's marker color. The rule has to be registered when the pack is built.
      */
     @JvmStatic
     @JvmOverloads
-    fun registerAnimatedPicture(id: String, frames: List<java.awt.image.BufferedImage>, ticksPerFrame: Int, height: Int = 0, ascent: Int = Int.MIN_VALUE, phase: Int = 0): String? =
-        io.github.ratr2.repack.pack.Pictures.register(id, frames, ticksPerFrame, height, ascent, phase)?.id
+    fun registerAnimatedPicture(id: String, frames: List<java.awt.image.BufferedImage>, ticksPerFrame: Int, height: Int = 0, ascent: Int = Int.MIN_VALUE, phase: Int = 0, rule: String? = null): String? =
+        io.github.ratr2.repack.pack.Pictures.register(id, frames, ticksPerFrame, height, ascent, phase, rule)?.id
 
     /**
      * The text that draws a registered picture: for a GUI title (`LiveGui.title(component)`, or after [pictureShift] to place it), a text display's text or a chat
