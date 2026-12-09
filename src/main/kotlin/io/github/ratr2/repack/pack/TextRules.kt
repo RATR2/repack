@@ -35,10 +35,15 @@ object TextRules {
         val sourceY: Double,
         val scale: Double,
         val color: Int,
+        /** A HUD rule (see HudRules): its marker has the slot of the boss bar in the green channel, and the shader shifts the text up 19 pixels for each slot. */
+        val hud: Boolean = false,
     )
 
     /** Marker colors are 0xF0F100 plus a multiple of 4 in the blue channel, so a marker's drop shadow (a quarter of it) never matches another marker. */
     const val MAX_RULES = 64
+
+    /** How many pixels lower vanilla draws each boss bar title than the one above. */
+    const val HUD_SPACING = "19.0"
     // The first two channels are 0xF0 and 0xF1: a quarter of each is 60, which no vanilla text color's drop shadow has in its first two channels (those are 0, 21, 42
     // and 63), so a marker's shadow is never the shadow of ordinary text.
     private const val MARKER_BASE = 0xF0F100
@@ -57,6 +62,9 @@ object TextRules {
 
     fun get(id: String): Rule? = rules[id]
 
+    /** How many more rules can be registered: the markers are shared by every plugin that registers rules. */
+    fun left(): Int = MAX_RULES - rules.size
+
     fun markerOf(id: String): Int? = rules[id]?.marker
 
     /**
@@ -67,12 +75,12 @@ object TextRules {
     fun register(
         id: String, anchor: Anchor, offsetX: Double, offsetY: Double,
         source: Anchor = Anchor.TOP_CENTER, sourceX: Double = 0.0, sourceY: Double = 0.0,
-        scale: Double = 1.0, color: Int = 0xFFFFFF,
+        scale: Double = 1.0, color: Int = 0xFFFFFF, hud: Boolean = false,
     ): Rule? {
         // The numbers are printed as GLSL float literals: a huge offset is not a float, and a scale under 0.001 prints as 0.0000 and collapses the text.
         if (!ID.matches(id) || listOf(offsetX, offsetY, sourceX, sourceY).any { !it.isFinite() || Math.abs(it) > MAX_OFFSET } || !scale.isFinite() || scale < MIN_SCALE || scale > MAX_SCALE) return null
         val marker = rules[id]?.marker ?: free() ?: return null
-        val rule = Rule(id, marker, anchor, offsetX, offsetY, source, sourceX, sourceY, scale, color and 0xFFFFFF)
+        val rule = Rule(id, marker, anchor, offsetX, offsetY, source, sourceX, sourceY, scale, color and 0xFFFFFF, hud)
         rules[id] = rule
         version++
         return rule
@@ -121,6 +129,7 @@ object TextRules {
             append(table("vec2", "RULE_FROM") { "vec2(${f(it.source.x)}, ${f(it.source.y)})" }).append('\n')
             append(table("vec2", "RULE_FROM_PX") { "vec2(${f(it.sourceX)}, ${f(it.sourceY)})" }).append('\n')
             append(table("float", "RULE_SCALE") { f(it.scale) }).append('\n')
+            append(table("bool", "RULE_HUD") { it.hud.toString() }).append('\n')
             append(
                 """
                 |bool ruleMatches(vec3 rgb, vec3 want) {
@@ -133,7 +142,18 @@ object TextRules {
                 |    vec2 gui = vec2(2.0 / ProjMat[0][0], -2.0 / ProjMat[1][1]);
                 |    for (int i = 0; i < TEXT_RULE_COUNT; i++) {
                 |        bool shadow = ruleMatches(c.rgb, RULE_SHADOW[i]);
-                |        if (!shadow && !ruleMatches(c.rgb, RULE_MARKER[i])) continue;
+                |        bool found = shadow || ruleMatches(c.rgb, RULE_MARKER[i]);
+                |        float slot = 0.0;
+                |        if (!found && RULE_HUD[i]) {
+                |            // A HUD rule is drawn in the slot of its boss bar (0 to 3), which is in green: 4 more for each slot, and 1 more in its drop shadow.
+                |            for (int k = 1; k < 4; k++) {
+                |                if (ruleMatches(c.rgb, RULE_MARKER[i] + vec3(0.0, 4.0 * float(k), 0.0))) { found = true; slot = float(k); break; }
+                |                if (ruleMatches(c.rgb, RULE_SHADOW[i] + vec3(0.0, float(k), 0.0))) { found = true; shadow = true; slot = float(k); break; }
+                |            }
+                |        }
+                |        if (!found) continue;
+                |        // Vanilla draws the title of the bar in slot n 19 pixels lower for each bar above it.
+                |        pos.y -= ${HUD_SPACING} * slot;
                 |        vec2 from = RULE_FROM[i] * gui + RULE_FROM_PX[i];
                 |        vec2 to = RULE_TO[i] * gui + RULE_TO_PX[i];
                 |        pos.xy = to + (pos.xy - from) * RULE_SCALE[i];

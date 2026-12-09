@@ -192,16 +192,15 @@ object Pictures {
         if (list.isEmpty()) return null
         val n = list.size
         // The index of each picture's rule in the rules' own tables (the order the text rules' snippet is written in), or -1.
-        // Each picture has a rule for each slot: the rule's `id.s<slot>` variant (a HUD rule) or, failing that, the rule itself.
-        val ruleIndex = list.flatMap { picture ->
-            (0 until SLOTS).map { slot -> rules.indexOfFirst { it.id == "${picture.rule}.s$slot" }.takeIf { it >= 0 } ?: rules.indexOfFirst { it.id == picture.rule } }
-        }
+        // The index of each picture's rule in the rules' own tables (the order the text rules' snippet is written in), or -1.
+        val ruleIndex = list.map { picture -> rules.indexOfFirst { it.id == picture.rule } }
         val anchored = ruleIndex.any { it >= 0 }
         fun ints(name: String, value: (Picture) -> Int) = "const int $name[$n] = int[](\n" + list.joinToString(",\n") { "    ${value(it)}" } + "\n);\n"
         val frame = if (clock) "int frame = ((int(floor(GameTime * 24000.0)) + PICTURE_PHASE[sheet]) / PICTURE_TICKS[sheet]) % PICTURE_FRAMES[sheet];" else "int frame = 0;"
         val moveRule = if (!anchored) "" else (
-            "|        int r = PICTURE_RULE[sheet * 4 + (b.b >> 6)];\n" +
+            "|        int r = PICTURE_RULE[sheet];\n" +
                 "|        if (r >= 0 && ProjMat[3][3] == 1.0) {\n" +
+                "|            pos.y -= ${TextRules.HUD_SPACING} * float(b.b >> 6);\n" +
                 "|            vec2 gui = vec2(2.0 / ProjMat[0][0], -2.0 / ProjMat[1][1]);\n" +
                 "|            vec2 from = RULE_FROM[r] * gui + RULE_FROM_PX[r];\n" +
                 "|            vec2 to = RULE_TO[r] * gui + RULE_TO_PX[r];\n" +
@@ -213,7 +212,7 @@ object Pictures {
             append(ints("PICTURE_FRAMES") { it.frames.size }).append('\n')
             append(ints("PICTURE_TICKS") { it.ticksPerFrame }).append('\n')
             append(ints("PICTURE_PHASE") { it.phase }).append('\n')
-            if (anchored) append("const int PICTURE_RULE[${n * SLOTS}] = int[](\n" + ruleIndex.joinToString(",\n") { "    $it" } + "\n);\n\n")
+            if (anchored) append("const int PICTURE_RULE[$n] = int[](\n" + ruleIndex.joinToString(",\n") { "    $it" } + "\n);\n\n")
             append(
                 """
                 |// A frame is drawn in 0xF2, the sheet, the frame; its drop shadow is a quarter of each channel. Only the current frame is drawn, in its own colors.

@@ -350,7 +350,7 @@ object RepackAPI {
     @JvmStatic
     fun animatedPicture(id: String): net.kyori.adventure.text.Component? = animatedPicture(id, 0)
 
-    /** The text of a picture for a HUD bar in [slot] (0 to 3): the picture is moved by the `rule.s<slot>` rule when its rule is a HUD rule ([registerHudRule]). */
+    /** The text of a picture for a HUD bar in [slot] (0 to 3): the picture is moved by its rule, shifted up for the slot the way HUD text is ([registerHudRule]). */
     @JvmStatic
     fun animatedPicture(id: String, slot: Int): net.kyori.adventure.text.Component? = io.github.ratr2.repack.pack.Pictures.get(id)?.let { io.github.ratr2.repack.pack.Pictures.component(it, slot) }
 
@@ -380,17 +380,21 @@ object RepackAPI {
     // ---- HUD bars ----
 
     /**
-     * Registers a text rule for a HUD that is drawn in the title of a boss bar shown with [showHudBar]: [registerTextRule] four times, one for each slot the bar can be
-     * in (`id.s0` to `id.s3`), each measured from where vanilla draws a bar's title in that slot (3 pixels from the top, plus 19 for every bar above), so text and
-     * pictures stay where the rule puts them whichever slot the bar is in. Draw the text in [hudMarker] of the slot you were given. Takes effect at the next build and push.
-     * Returns false when one is refused (a bad id or number, or no markers left, in which case none is registered). [unregisterTextRules] with a prefix removes them.
+     * Registers a text rule for a HUD that is drawn in the title of a boss bar shown with [showHudBar]: one [registerTextRule] measured from where vanilla draws the title
+     * of the first bar. It works in every slot the bar can be in: the slot travels in the color ([hudMarker] and `animatedPicture(id, slot)`), and the shader moves the
+     * text up 19 pixels for each slot. It is one of the 64 rules all plugins share ([textRulesLeft]). Takes effect at the next build and push. Returns false when it is refused
+     * (a bad id or number, or no markers left). [unregisterTextRules] with a prefix removes them.
      */
     @JvmStatic
     @JvmOverloads
     fun registerHudRule(id: String, anchor: TextRules.Anchor, offsetX: Double, offsetY: Double, scale: Double = 1.0, color: Int = 0xFFFFFF): Boolean =
         io.github.ratr2.repack.hud.HudRules.register(id, anchor, offsetX, offsetY, scale, color)
 
-    /** The color to draw in for the HUD rule [id] when its bar is in [slot]; null when there is no such rule. */
+    /** How many more text rules can be registered, of the 64 that all plugins share. */
+    @JvmStatic
+    fun textRulesLeft(): Int = TextRules.left()
+
+    /** The color to draw in for the HUD rule [id] when its bar is in [slot] (0 to 3): the rule's marker with the slot in green. Null when there is no such HUD rule. */
     @JvmStatic
     fun hudMarker(id: String, slot: Int): net.kyori.adventure.text.format.TextColor? = io.github.ratr2.repack.hud.HudRules.marker(id, slot)
 
