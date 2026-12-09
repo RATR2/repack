@@ -152,6 +152,10 @@ dev:
 hud:
   # true: do not look for other plugins, and run alongside them (they may fight over the sidebar or tab list).
   ignore-conflicts: false
+  # Boss bars that carry a HUD for plugins (RepackAPI.showHudBar). The pack makes the YELLOW boss bar invisible and Repack keeps those bars after the
+  # ordinary ones, so /tpsbar and boss fights stay at the top. false: the yellow bar is left as it is, and plugins' HUD bars have to be shown another way.
+  bars:
+    enabled: true
   tablist:
     enabled: false
     # One entry per line.

@@ -13,17 +13,19 @@ import javax.imageio.ImageIO
 /**
  * Animated pictures for plugins: a sheet of frames of one picture, shown in a GUI title, a text display or any other text. Each frame is a glyph of the font
  * `repack:pictures`, drawn on top of the others and in a color of its own that says which sheet and which frame it is: red 0xF2, green the sheet, blue the
- * frame. The pack's text shader works out the current frame from the game clock and draws only that one (the others, and every drop shadow, are made
+ * frame (its two high bits are the slot, see HudBars). The pack's text shader works out the current frame from the game clock and draws only that one (the others, and every drop shadow, are made
  * invisible), so the server sends the text once and nothing per frame. Like the text rules, the sheets are written into the text shader of every era at build time.
  * Eras before 1.21.6 have no clock in the text shader: they show the first frame.
  *
  * The color is used because a GUI title is drawn with a fixed alpha, so the text_opacity the world markers use does not exist there. The range
- * 0xF20000 to 0xF23F3F is reserved for it, with the shadow colors a quarter of that.
+ * 0xF20000 to 0xF23FFF is reserved for it, with the shadow colors a quarter of that.
  */
 object Pictures {
 
     val FONT: Key = Key.key("repack", "pictures")
 
+    /** The slots a picture can be drawn for: see HudBars. */
+    const val SLOTS = 4
     const val MAX_SHEETS = 64
     const val MAX_FRAMES = 64
     const val MAX_SIZE = 512
@@ -49,7 +51,8 @@ object Pictures {
         /** The id of a text rule whose anchor moves the picture, or null to leave it where the text puts it. */
         val rule: String? = null,
     ) {
-        fun marker(frame: Int): Int = (SIGNATURE shl 16) or (sheet shl 8) or frame
+        /** The two high bits of the blue channel are the [slot] (0 to 3): which of a HUD rule's slot variants moves the picture. */
+        fun marker(frame: Int, slot: Int = 0): Int = (SIGNATURE shl 16) or (sheet shl 8) or (slot.coerceIn(0, SLOTS - 1) shl 6) or frame
     }
 
     private val pictures = ConcurrentHashMap<String, Picture>()
@@ -128,11 +131,11 @@ object Pictures {
      * The text that shows the picture: its frames one on top of the other, in the font and colors the shader looks for. Put it in a title, a text display or
      * anywhere text goes. A color or decoration put on top of it is ignored, as the shader draws the picture as it is.
      */
-    fun component(picture: Picture): Component {
+    fun component(picture: Picture, slot: Int = 0): Component {
         var out = Component.empty()
         for (frame in picture.frames.indices) {
             if (frame > 0) out = out.append(Component.text(backGlyph(picture.sheet)))
-            out = out.append(Component.text(frameGlyph(picture.sheet, frame), TextColor.color(picture.marker(frame))))
+            out = out.append(Component.text(frameGlyph(picture.sheet, frame), TextColor.color(picture.marker(frame, slot))))
         }
         return out.font(FONT)
     }
@@ -189,12 +192,15 @@ object Pictures {
         if (list.isEmpty()) return null
         val n = list.size
         // The index of each picture's rule in the rules' own tables (the order the text rules' snippet is written in), or -1.
-        val ruleIndex = list.map { picture -> rules.indexOfFirst { it.id == picture.rule } }
+        // Each picture has a rule for each slot: the rule's `id.s<slot>` variant (a HUD rule) or, failing that, the rule itself.
+        val ruleIndex = list.flatMap { picture ->
+            (0 until SLOTS).map { slot -> rules.indexOfFirst { it.id == "${picture.rule}.s$slot" }.takeIf { it >= 0 } ?: rules.indexOfFirst { it.id == picture.rule } }
+        }
         val anchored = ruleIndex.any { it >= 0 }
         fun ints(name: String, value: (Picture) -> Int) = "const int $name[$n] = int[](\n" + list.joinToString(",\n") { "    ${value(it)}" } + "\n);\n"
         val frame = if (clock) "int frame = ((int(floor(GameTime * 24000.0)) + PICTURE_PHASE[sheet]) / PICTURE_TICKS[sheet]) % PICTURE_FRAMES[sheet];" else "int frame = 0;"
         val moveRule = if (!anchored) "" else (
-            "|        int r = PICTURE_RULE[sheet];\n" +
+            "|        int r = PICTURE_RULE[sheet * 4 + (b.b >> 6)];\n" +
                 "|        if (r >= 0 && ProjMat[3][3] == 1.0) {\n" +
                 "|            vec2 gui = vec2(2.0 / ProjMat[0][0], -2.0 / ProjMat[1][1]);\n" +
                 "|            vec2 from = RULE_FROM[r] * gui + RULE_FROM_PX[r];\n" +
@@ -207,18 +213,18 @@ object Pictures {
             append(ints("PICTURE_FRAMES") { it.frames.size }).append('\n')
             append(ints("PICTURE_TICKS") { it.ticksPerFrame }).append('\n')
             append(ints("PICTURE_PHASE") { it.phase }).append('\n')
-            if (anchored) append("const int PICTURE_RULE[$n] = int[](\n" + ruleIndex.joinToString(",\n") { "    $it" } + "\n);\n\n")
+            if (anchored) append("const int PICTURE_RULE[${n * SLOTS}] = int[](\n" + ruleIndex.joinToString(",\n") { "    $it" } + "\n);\n\n")
             append(
                 """
                 |// A frame is drawn in 0xF2, the sheet, the frame; its drop shadow is a quarter of each channel. Only the current frame is drawn, in its own colors.
                 |void applyPictures(inout vec3 pos, inout vec4 c) {
                 |    ivec3 b = ivec3(floor(c.rgb * 255.0 + 0.5));
-                |    if (b.r == $SIGNATURE && b.g < PICTURE_COUNT && b.b < PICTURE_FRAMES[b.g]) {
+                |    if (b.r == $SIGNATURE && b.g < PICTURE_COUNT && (b.b & 63) < PICTURE_FRAMES[b.g]) {
                 |        int sheet = b.g;
                 |        $frame
-                |        c = b.b == frame ? vec4(1.0, 1.0, 1.0, c.a) : vec4(0.0);
+                |        c = (b.b & 63) == frame ? vec4(1.0, 1.0, 1.0, c.a) : vec4(0.0);
 $moveRule
-                |    } else if (b.r == ${SIGNATURE / 4} && b.g < 16 && b.b < 16) {
+                |    } else if (b.r == ${SIGNATURE / 4} && b.g < 16 && b.b < 64) {
                 |        c = vec4(0.0);
                 |    }
                 |}

@@ -348,7 +348,11 @@ object RepackAPI {
      * line. Its font is `repack:pictures`. Null when there is no such picture. Do not set a color on it: the shader draws the picture as it is.
      */
     @JvmStatic
-    fun animatedPicture(id: String): net.kyori.adventure.text.Component? = io.github.ratr2.repack.pack.Pictures.get(id)?.let(io.github.ratr2.repack.pack.Pictures::component)
+    fun animatedPicture(id: String): net.kyori.adventure.text.Component? = animatedPicture(id, 0)
+
+    /** The text of a picture for a HUD bar in [slot] (0 to 3): the picture is moved by the `rule.s<slot>` rule when its rule is a HUD rule ([registerHudRule]). */
+    @JvmStatic
+    fun animatedPicture(id: String, slot: Int): net.kyori.adventure.text.Component? = io.github.ratr2.repack.pack.Pictures.get(id)?.let { io.github.ratr2.repack.pack.Pictures.component(it, slot) }
 
     /** The size on screen of a registered picture in the game's pixels (width, height), or null. */
     @JvmStatic
@@ -372,6 +376,43 @@ object RepackAPI {
     /** Builds the pack and sends it to everyone, as `/repack reload` does, so changed pictures and text rules reach players. */
     @JvmStatic
     fun rebuildPack() { onMain(Unit) { it.rebuildAndPush { } } }
+
+    // ---- HUD bars ----
+
+    /**
+     * Registers a text rule for a HUD that is drawn in the title of a boss bar shown with [showHudBar]: [registerTextRule] four times, one for each slot the bar can be
+     * in (`id.s0` to `id.s3`), each measured from where vanilla draws a bar's title in that slot (3 pixels from the top, plus 19 for every bar above), so text and
+     * pictures stay where the rule puts them whichever slot the bar is in. Draw the text in [hudMarker] of the slot you were given. Takes effect at the next build and push.
+     * Returns false when one is refused (a bad id or number, or no markers left, in which case none is registered). [unregisterTextRules] with a prefix removes them.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun registerHudRule(id: String, anchor: TextRules.Anchor, offsetX: Double, offsetY: Double, scale: Double = 1.0, color: Int = 0xFFFFFF): Boolean =
+        io.github.ratr2.repack.hud.HudRules.register(id, anchor, offsetX, offsetY, scale, color)
+
+    /** The color to draw in for the HUD rule [id] when its bar is in [slot]; null when there is no such rule. */
+    @JvmStatic
+    fun hudMarker(id: String, slot: Int): net.kyori.adventure.text.format.TextColor? = io.github.ratr2.repack.hud.HudRules.marker(id, slot)
+
+    /**
+     * Shows a bar that carries a HUD to [player], or changes its title when [id] is already shown to them. The bar is blank (the pack makes the yellow boss bar invisible)
+     * and its title is yours to build: [title] is given the slot the bar is in, 0 to 3, which is how many bars the client has before it. Repack keeps the bar after the other
+     * bars, so ordinary ones such as `/tpsbar` stay at the top, and asks [title] again when the slot changes (so it should answer the same for the same slot).
+     * Use [hudMarker] and `animatedPicture(id, slot)` with the slot you are given. Needs `hud.bars.enabled` (the default); the bar is gone when the player leaves.
+     */
+    @JvmStatic
+    fun showHudBar(player: org.bukkit.entity.Player, id: String, title: java.util.function.IntFunction<net.kyori.adventure.text.Component>) {
+        onMain(Unit) { it.hudBars.show(player, id, title) }
+    }
+
+    @JvmStatic
+    fun hideHudBar(player: org.bukkit.entity.Player, id: String) {
+        onMain(Unit) { it.hudBars.hide(player, id) }
+    }
+
+    /** The slot a player's HUD bar is in now, or -1 when they have none by that id. */
+    @JvmStatic
+    fun hudBarSlot(player: org.bukkit.entity.Player, id: String): Int = onMain(-1) { it.hudBars.slot(player, id) }
 
     // ---- Glyphs and pack conflicts ----
 

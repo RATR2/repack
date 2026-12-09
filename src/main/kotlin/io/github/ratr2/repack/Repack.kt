@@ -130,6 +130,8 @@ class Repack : JavaPlugin() {
 
     lateinit var hud: io.github.ratr2.repack.hud.Hud
 
+    lateinit var hudBars: io.github.ratr2.repack.hud.HudBars
+
     lateinit var cutscenes: io.github.ratr2.repack.cutscene.CutsceneManager
         private set
 
@@ -207,6 +209,8 @@ class Repack : JavaPlugin() {
         cutscenes.load().forEach { logger.warning(it) }
         hud = io.github.ratr2.repack.hud.Hud(this)
         hud.start()
+        hudBars = io.github.ratr2.repack.hud.HudBars(this)
+        hudBars.start()
         dimensions = io.github.ratr2.repack.dimension.Dimensions(this)
         dimensions.start()
         server.scheduler.runTask(this, Runnable { dimensions.load().forEach { logger.warning(it) } })
@@ -238,6 +242,7 @@ class Repack : JavaPlugin() {
     override fun onDisable() {
         if (::cutscenes.isInitialized) runCatching { cutscenes.stopAll() }
         if (::hud.isInitialized) runCatching { hud.stop() }
+        if (::hudBars.isInitialized) runCatching { hudBars.stop() }
         RepackAPI.plugin = null
         io.github.ratr2.repack.distortion.DistortionAPI.manager = null
         ripples?.clear()
@@ -668,7 +673,8 @@ class Repack : JavaPlugin() {
                     val shaders = snap.getBoolean("distortion.enabled", true) || effects != null || textRules != null || pictures.isNotEmpty()
                     val loadedGuis = io.github.ratr2.repack.menu.GuiLoader.load(guisFolder).also { guiFiles = it }
                     val gui = GuiPack.files() + io.github.ratr2.repack.menu.GuiBackgrounds.files(loadedGuis.definitions.values, guisFolder, guiPictureErrors) +
-                        io.github.ratr2.repack.item.ItemAssets.files(itemsNow, itemsFolder, itemWarnings)
+                        io.github.ratr2.repack.item.ItemAssets.files(itemsNow, itemsFolder, itemWarnings) +
+                        io.github.ratr2.repack.hud.HudBars.sprites(snap.getBoolean("hud.bars.enabled", true))
                     val loadedSkies = io.github.ratr2.repack.sky.SkyboxDefinitions.load(skyboxesFolder).also { skies = it }
                     val skyAssets = io.github.ratr2.repack.sky.SkyboxShaders.assets(loadedSkies.definitions)
                     val eraShaders = PackEra.entries.associateWith { era ->
