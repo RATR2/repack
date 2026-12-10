@@ -33,6 +33,8 @@ object HelperProtocol {
     /** The keys the mod has for servers. */
     val KEYS = setOf("1", "2", "3", "4")
 
+    fun validName(name: String) = NAME.matches(name)
+
     sealed interface Message {
         data class Hello(val protocol: Int, val modVersion: String, val gameVersion: String) : Message
         data class Key(val id: String, val down: Boolean) : Message

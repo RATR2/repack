@@ -115,14 +115,23 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         }
         definitions.clear()
         definitions.putAll(found)
+        loaded = files.filter { it.nameWithoutExtension.lowercase() in found }.associateBy { it.nameWithoutExtension.lowercase() }
         return problems
     }
 
-    private fun fileOf(name: String): File? = listOf("yml", "yaml").map { File(folder, "$name.$it") }.firstOrNull { it.isFile }
+    /** The file each loaded cutscene came from: its name may differ in case from the id, or end in .yaml. */
+    private var loaded: Map<String, File> = emptyMap()
 
-    /** A cutscene's file as JSON, for the editor; null when there is none, or it cannot be read, or it is too big to send back. */
+    /** The names the editor can ask for. */
+    val editorIds: List<String> get() = ids.filter(HelperProtocol::validName)
+
+    /** A cutscene's file as JSON, for the editor; null when there is none, or it cannot be read. */
     fun json(name: String): String? {
-        val file = fileOf(name)?.takeIf { it.length() <= HelperProtocol.MAX_FILE } ?: return null
+        val file = loaded[name] ?: return null
+        if (file.length() > MAX_EDIT_BYTES) {
+            plugin.logger.warning("Cutscene $name is too big for the editor (${file.length()} bytes).")
+            return null
+        }
         return try {
             CutsceneJson.of(YamlConfiguration().apply { load(file) })
         } catch (e: Exception) {
@@ -133,22 +142,33 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     /**
      * Writes a cutscene from the editor and reads the files again. Nothing is written when the text does not make a cutscene; the file it replaces is
-     * kept in `backups/cutscenes`. Returns whether it was saved, and what is wrong with it.
+     * kept in `backups/cutscenes`, dated. Returns whether it was saved, and what is wrong with it.
      */
-    fun save(name: String, text: String): Pair<Boolean, List<String>> {
-        // The editor sends JSON, which reads as YAML; it is written back out as ordinary YAML.
+    fun save(name: String, json: String): Pair<Boolean, List<String>> {
+        // Only JSON is taken: it is read strictly and written out again before it is read as YAML, so nothing YAML can do (aliases) gets in.
         val yaml = YamlConfiguration()
         val parsed = try {
-            CutsceneParser.parse(name, yaml.apply { loadFromString(text) })
+            yaml.loadFromString(CutsceneJson.canonical(json))
+            CutsceneParser.parse(name, yaml)
         } catch (e: Exception) {
             return false to listOf("$name: ${e.message}")
         }
         if (parsed.cutscene == null) return false to parsed.problems
         return try {
             folder.mkdirs()
-            val old = fileOf(name)
-            old?.copyTo(File(File(plugin.backupsFolder, "cutscenes").apply { mkdirs() }, old.name), overwrite = true)
-            (old ?: File(folder, "$name.yml")).writeText(yaml.saveToString())
+            val old = loaded[name]
+            // A file that is there but did not load is someone's work with a mistake in it: it is not the editor's to write over.
+            if (old == null) folder.listFiles()?.firstOrNull { it.nameWithoutExtension.equals(name, true) && it.extension.lowercase() in setOf("yml", "yaml") }
+                ?.let { return false to listOf("${it.name} is there but does not load: fix or remove it first.") }
+            val target = old ?: File(folder, "$name.yml")
+            if (old != null) {
+                val backups = File(plugin.backupsFolder, "cutscenes").apply { mkdirs() }
+                old.copyTo(File(backups, "$name-${System.currentTimeMillis()}.${old.extension}"), overwrite = true)
+            }
+            // Written beside it first, so a full disk does not leave half a file.
+            val next = File(folder, "${target.name}.new")
+            next.writeText(yaml.saveToString())
+            java.nio.file.Files.move(next.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             load()
             true to parsed.problems
         } catch (e: java.io.IOException) {
@@ -274,6 +294,8 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         if (t == 1 || t % 40 == 0) players.sendPacket(player, WrapperPlayServerCamera(session.cameraId))
         while (session.nextEvent < cutscene.events.size && cutscene.events[session.nextEvent].at <= t) {
             run(player, session, cutscene.events[session.nextEvent++])
+            // A stop ends it: nothing after it runs.
+            if (sessions[player.uniqueId] !== session) return
         }
         if (t >= cutscene.length) {
             finish(player, skipped = false)
@@ -372,6 +394,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     private fun run(player: Player, session: Session, event: TimelineEvent) {
         for (key in event.config.getKeys(false)) {
             if (key == "at") continue
+            if (sessions[player.uniqueId] !== session) return
             try {
                 action(player, session, key, event.config.get(key), event.config)
             } catch (e: Exception) {
@@ -491,6 +514,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     }
 
     private companion object {
+        const val MAX_EDIT_BYTES = 200_000L
         const val TELEPORT_DURATION = 10
         const val GROUND_REACH = 3.0
         const val GROUND_DEPTH = 24.0

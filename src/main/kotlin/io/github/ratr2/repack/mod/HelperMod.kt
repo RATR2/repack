@@ -39,14 +39,15 @@ class HelperMod(private val plugin: Repack) : Listener, PluginMessageListener {
         if (channel != HelperProtocol.CHANNEL) return
         when (val read = HelperProtocol.read(message)) {
             is HelperProtocol.Message.Hello -> {
-                if (read.protocol != HelperProtocol.VERSION) return
+                // One hello a visit: another would start its key limit over.
+                if (read.protocol != HelperProtocol.VERSION || player.uniqueId in clients) return
                 clients[player.uniqueId] = Client(read.modVersion)
                 val features = if (player.hasPermission(RepackCommand.ADMIN)) HelperProtocol.FEATURE_EDITOR else 0
                 @Suppress("DEPRECATION")
                 send(player, HelperProtocol.hello(plugin.description.version, features))
             }
             is HelperProtocol.Message.Key -> key(player, read)
-            HelperProtocol.Message.ListCutscenes -> if (mayEdit(player)) player.location.let { at -> send(player, HelperProtocol.cutscenes(player.world.name, at.x, at.y, at.z, plugin.cutscenes.ids)) }
+            HelperProtocol.Message.ListCutscenes -> if (mayEdit(player)) player.location.let { at -> send(player, HelperProtocol.cutscenes(player.world.name, at.x, at.y, at.z, plugin.cutscenes.editorIds)) }
             is HelperProtocol.Message.Open -> if (mayEdit(player)) send(player, HelperProtocol.file(read.name, plugin.cutscenes.json(read.name).orEmpty()))
             is HelperProtocol.Message.Save -> if (mayEdit(player)) {
                 val (ok, problems) = plugin.cutscenes.save(read.name, read.yaml)
