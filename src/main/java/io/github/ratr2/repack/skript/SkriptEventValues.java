@@ -4,6 +4,7 @@ import ch.njol.skript.registrations.EventValues;
 import io.github.ratr2.repack.block.CustomBlockEvent;
 import io.github.ratr2.repack.block.CustomBlockInteractEvent;
 import io.github.ratr2.repack.cutscene.CutsceneTriggerEvent;
+import io.github.ratr2.repack.mod.RepackKeybindEvent;
 import io.github.ratr2.repack.pack.RepackJoinEvent;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -23,6 +24,8 @@ final class SkriptEventValues {
 
         EventValues.registerEventValue(CutsceneTriggerEvent.class, Player.class, CutsceneTriggerEvent::getPlayer, 0);
         EventValues.registerEventValue(CutsceneTriggerEvent.class, String.class, CutsceneTriggerEvent::getName, 0);
+        EventValues.registerEventValue(RepackKeybindEvent.class, Player.class, RepackKeybindEvent::getPlayer, 0);
+        EventValues.registerEventValue(RepackKeybindEvent.class, String.class, RepackKeybindEvent::getKey, 0);
         EventValues.registerEventValue(RepackJoinEvent.class, Player.class, RepackJoinEvent::getPlayer, 0);
 
         EventValues.registerEventValue(CustomBlockEvent.class, Block.class, CustomBlockEvent::getBlock, 0);

@@ -6,6 +6,7 @@ import io.github.ratr2.repack.Repack;
 import io.github.ratr2.repack.block.CustomBlockEvent;
 import io.github.ratr2.repack.block.CustomBlockInteractEvent;
 import io.github.ratr2.repack.cutscene.CutsceneTriggerEvent;
+import io.github.ratr2.repack.mod.RepackKeybindEvent;
 import io.github.ratr2.repack.pack.RepackJoinEvent;
 import io.github.ratr2.repack.menu.GuiActionEvent;
 import io.github.ratr2.repack.menu.LiveGui;
@@ -113,6 +114,13 @@ final class ModernSyntax {
                 .addDescription("Fires when a cutscene reaches a `trigger: name` event.")
                 .addExample("on cutscene trigger of \"door-opens\":")
                 .addPatterns(EvtCutsceneTrigger.PATTERNS)
+                .build());
+        registry.register(BukkitSyntaxInfos.Event.KEY, BukkitSyntaxInfos.Event.builder(EvtRepackKey.class, "Repack Key")
+                .supplier(EvtRepackKey::new)
+                .addEvent(RepackKeybindEvent.class)
+                .addDescription("Fires when a player with the Repack client mod presses or releases one of its keys.")
+                .addExample("on repack key press of \"1\":")
+                .addPatterns(EvtRepackKey.PATTERNS)
                 .build());
         registry.register(SyntaxRegistry.EXPRESSION, SyntaxInfo.Expression.builder(ExprRepackJoinReason.class, String.class)
                 .supplier(ExprRepackJoinReason::new).addPatterns(ExprRepackJoinReason.PATTERNS).build());

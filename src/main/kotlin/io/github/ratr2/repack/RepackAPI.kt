@@ -377,6 +377,12 @@ object RepackAPI {
     @JvmStatic
     fun rebuildPack() { onMain(Unit) { it.rebuildAndPush { } } }
 
+    // ---- Client mod ----
+
+    /** The version of the optional Repack client mod a player has, or null without it. Its keys fire [io.github.ratr2.repack.mod.RepackKeybindEvent]. */
+    @JvmStatic
+    fun helperModVersion(player: org.bukkit.entity.Player): String? = onMain(null as String?) { it.helperMod.versionOf(player) }
+
     // ---- HUD bars ----
 
     /**

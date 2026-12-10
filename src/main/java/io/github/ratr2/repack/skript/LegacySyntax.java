@@ -6,6 +6,7 @@ import io.github.ratr2.repack.Repack;
 import io.github.ratr2.repack.block.CustomBlockEvent;
 import io.github.ratr2.repack.block.CustomBlockInteractEvent;
 import io.github.ratr2.repack.cutscene.CutsceneTriggerEvent;
+import io.github.ratr2.repack.mod.RepackKeybindEvent;
 import io.github.ratr2.repack.pack.RepackJoinEvent;
 import io.github.ratr2.repack.menu.GuiActionEvent;
 import io.github.ratr2.repack.menu.LiveGui;
@@ -65,6 +66,9 @@ final class LegacySyntax {
         Skript.registerEvent("Cutscene Trigger", EvtCutsceneTrigger.class, CutsceneTriggerEvent.class, EvtCutsceneTrigger.PATTERNS)
                 .description("Fires when a cutscene reaches a `trigger: name` event.")
                 .examples("on cutscene trigger of \"door-opens\":");
+        Skript.registerEvent("Repack Key", EvtRepackKey.class, RepackKeybindEvent.class, EvtRepackKey.PATTERNS)
+                .description("Fires when a player with the Repack client mod presses or releases one of its keys.")
+                .examples("on repack key press of \"1\":");
         Skript.registerExpression(ExprRepackJoinReason.class, String.class, ExpressionType.SIMPLE, ExprRepackJoinReason.PATTERNS);
         Skript.registerEvent("Custom Block Action", EvtCustomBlockAction.class, CustomBlockEvent.class, EvtCustomBlockAction.PATTERNS)
                 .description("Fires for everything that happens to a custom block's proxy block: break, explode, piston, burn and more.")
