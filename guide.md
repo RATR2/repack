@@ -404,3 +404,7 @@ A plugin that draws a HUD in text (moved to the corners by text rules, with anim
 ## Client mod
 
 Repack has an optional Fabric client mod. Nothing needs it. With it, players get four unbound keys (Controls, "Repack") that a server can use: Skript `on repack key press of "1":` and `on repack key release of "1":`, or the Bukkit `RepackKeybindEvent`. `RepackAPI.helperModVersion(player)` says whether a player has it.
+
+### Cutscene editor
+
+On 26.1 and newer, admins (`repack.admin`) with the mod bind "Open the editor" and pick or name a cutscene. The world behind the editor is the preview, from a camera of its own: hold the right mouse button to look and fly (WASD, space, shift, ctrl to go faster, the wheel for speed). `K` (or `+ Key`) adds a camera key where you are looking, at the playhead; drag keys and events along the timeline; click a key for its easing, to set it to your view, or to delete it; `Space` plays; the arrows step; `Ctrl+Z`/`Ctrl+Y` undo and redo; `Ctrl+S` saves. The versions box limits which game versions see it. A new cutscene is absolute and belongs to the world it was made in: while it plays the player is taken to where they stood when it was made, then put back. Events and actors can be moved or are kept as they are, and are still written by hand. Terrain only shows as far as your own chunks are loaded. Comments in a file are lost when the editor saves it; the old file is kept in `backups/cutscenes`.
