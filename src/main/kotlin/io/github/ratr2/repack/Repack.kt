@@ -345,7 +345,7 @@ class Repack : JavaPlugin() {
         return loaded.errors
     }
 
-    private val backupsFolder: File
+    internal val backupsFolder: File
         get() = File(dataFolder, "backups")
 
     private var lastStamp = emptyMap<String, String>()

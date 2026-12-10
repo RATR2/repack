@@ -1,6 +1,7 @@
 package io.github.ratr2.repack.mod
 
 import io.github.ratr2.repack.Repack
+import io.github.ratr2.repack.RepackCommand
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -40,14 +41,26 @@ class HelperMod(private val plugin: Repack) : Listener, PluginMessageListener {
             is HelperProtocol.Message.Hello -> {
                 if (read.protocol != HelperProtocol.VERSION) return
                 clients[player.uniqueId] = Client(read.modVersion)
-                // The editor is not there yet, so no features are offered.
+                val features = if (player.hasPermission(RepackCommand.ADMIN)) HelperProtocol.FEATURE_EDITOR else 0
                 @Suppress("DEPRECATION")
-                player.sendPluginMessage(plugin, HelperProtocol.CHANNEL, HelperProtocol.hello(plugin.description.version, 0))
+                send(player, HelperProtocol.hello(plugin.description.version, features))
             }
             is HelperProtocol.Message.Key -> key(player, read)
+            HelperProtocol.Message.ListCutscenes -> if (mayEdit(player)) send(player, HelperProtocol.cutscenes(plugin.cutscenes.ids))
+            is HelperProtocol.Message.Open -> if (mayEdit(player)) send(player, HelperProtocol.file(read.name, plugin.cutscenes.source(read.name).orEmpty()))
+            is HelperProtocol.Message.Save -> if (mayEdit(player)) {
+                val (ok, problems) = plugin.cutscenes.save(read.name, read.yaml)
+                send(player, HelperProtocol.saved(read.name, ok, problems))
+                if (ok) plugin.logger.info("${player.name} saved the cutscene ${read.name} from the editor.")
+            }
             null -> {}
         }
     }
+
+    /** Checked on every request: the hello only says what to show. A cutscene can run console commands, so editing is for admins. */
+    private fun mayEdit(player: Player) = clients.containsKey(player.uniqueId) && player.hasPermission(RepackCommand.ADMIN)
+
+    private fun send(player: Player, data: ByteArray) = player.sendPluginMessage(plugin, HelperProtocol.CHANNEL, data)
 
     private fun key(player: Player, key: HelperProtocol.Message.Key) {
         val client = clients[player.uniqueId] ?: return

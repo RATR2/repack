@@ -18,6 +18,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import io.github.ratr2.repack.Repack
 import io.github.ratr2.repack.RepackAPI
 import io.github.ratr2.repack.text.Colors
+import io.github.ratr2.repack.mod.HelperProtocol
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.title.Title
@@ -117,12 +118,41 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         return problems
     }
 
+    private fun fileOf(name: String): File? = listOf("yml", "yaml").map { File(folder, "$name.$it") }.firstOrNull { it.isFile }
+
+    /** The text of a cutscene's file, or null. */
+    fun source(name: String): String? = fileOf(name)?.takeIf { it.length() <= HelperProtocol.MAX_FILE }?.readText()
+
+    /**
+     * Writes a cutscene from the editor and reads the files again. Nothing is written when the text does not make a cutscene; the file it replaces is
+     * kept in `backups/cutscenes`. Returns whether it was saved, and what is wrong with it.
+     */
+    fun save(name: String, text: String): Pair<Boolean, List<String>> {
+        val parsed = try {
+            CutsceneParser.parse(name, YamlConfiguration().apply { loadFromString(text) })
+        } catch (e: Exception) {
+            return false to listOf("$name: ${e.message}")
+        }
+        if (parsed.cutscene == null) return false to parsed.problems
+        return try {
+            folder.mkdirs()
+            val old = fileOf(name)
+            old?.copyTo(File(File(plugin.backupsFolder, "cutscenes").apply { mkdirs() }, old.name), overwrite = true)
+            (old ?: File(folder, "$name.yml")).writeText(text)
+            load()
+            true to parsed.problems
+        } catch (e: java.io.IOException) {
+            false to listOf("$name could not be written: ${e.message}")
+        }
+    }
+
     /** Starts a cutscene for a player. Returns what is wrong, or null when it started. */
     fun play(player: Player, name: String): String? {
         val cutscene = get(name) ?: return "There is no cutscene called $name."
         if (isPlaying(player)) return "${player.name} is already in a cutscene."
         if (!player.isOnline || player.isDead) return "${player.name} cannot watch one right now."
         if (plugin.isLoadingHeld(player) || plugin.limbo.isInLimbo(player)) return "${player.name}'s pack is still loading."
+        cutscene.versions?.let { if (plugin.clientVersions.protocolOf(player) !in it) return "${cutscene.name} is made for ${it.text}, which ${player.name}'s game is not." }
 
         val saved = Saved(
             player.gameMode, player.allowFlight, player.isFlying,

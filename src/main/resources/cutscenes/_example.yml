@@ -4,6 +4,8 @@
 # Times are ticks (20 a second). The camera moves between keys with the easing of the key it is going to, along a smooth curve through
 # them when there are three or more (path: linear for straight lines).
 
+# The game versions it was made for: "26.3", "26.1-26.3" or "26.1+". Players on others are not shown it. Left out: every version.
+# versions: "26.1+"
 skippable: true       # the player ends it by sneaking
 invulnerable: true
 # double-model: steve   # make the double a BetterModel player model (from its players folder) in the player's skin, so it can play animations (steve has "roll")

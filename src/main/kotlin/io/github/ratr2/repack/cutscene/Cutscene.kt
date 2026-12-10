@@ -46,6 +46,8 @@ class Cutscene(
     val bars: List<BarKey> = emptyList(),
     /** A mannequin with the viewer's own skin and gear stands where they stand, and their own body is hidden (the game draws the viewer's own body badly from a camera). */
     val bodyDouble: Boolean = true,
+    /** The game versions it was made for; null plays for every version. */
+    val versions: GameVersions? = null,
 )
 
 object CutsceneParser {
@@ -95,10 +97,14 @@ object CutsceneParser {
         val origin = originSection?.let { OriginSpec(it.getString("world"), it.getDouble("x"), it.getDouble("y"), it.getDouble("z"), if (it.contains("yaw")) it.getDouble("yaw") else null) }
         val actors = ActorParser.parse(yaml, ::bad)
         val bars = BarParser.parse(yaml, ::bad)
+        // A version range that cannot be read keeps the cutscene from loading: playing it for the wrong clients is what the line is there to stop.
+        val versions = yaml.getString("versions")?.takeIf { it.isNotBlank() }?.let { text ->
+            GameVersions.parse(text) ?: run { bad("versions is a game version (26.3), a range (26.1-26.3) or a version and newer (26.1+)."); return Result(null, problems) }
+        }
         return Result(
             Cutscene(
                 name, length, yaml.getBoolean("skippable", true), yaml.getBoolean("invulnerable", true),
-                yaml.getBoolean("relative", true), origin, yaml.getBoolean("return", true), (yaml.getString("path") ?: "spline").equals("spline", true), keys, events, actors, bars, yaml.getBoolean("body-double", true),
+                yaml.getBoolean("relative", true), origin, yaml.getBoolean("return", true), (yaml.getString("path") ?: "spline").equals("spline", true), keys, events, actors, bars, yaml.getBoolean("body-double", true), versions,
             ),
             problems,
         )

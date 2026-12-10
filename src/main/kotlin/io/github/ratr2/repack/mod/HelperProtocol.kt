@@ -17,6 +17,17 @@ object HelperProtocol {
 
     private const val HELLO = 0
     private const val KEY = 1
+    private const val LIST = 2
+    private const val OPEN = 3
+    private const val SAVE = 4
+
+    /** A bit of the features: this player may use the cutscene editor. */
+    const val FEATURE_EDITOR = 1
+
+    /** The most a client can send in one message is 32767 bytes, so this is the most a saved cutscene can be. */
+    const val MAX_FILE = 30_000
+
+    private val NAME = Regex("[a-z0-9][a-z0-9_-]{0,47}")
     private const val MAX_TEXT = 64
 
     /** The keys the mod has for servers. */
@@ -25,6 +36,9 @@ object HelperProtocol {
     sealed interface Message {
         data class Hello(val protocol: Int, val modVersion: String, val gameVersion: String) : Message
         data class Key(val id: String, val down: Boolean) : Message
+        data object ListCutscenes : Message
+        data class Open(val name: String) : Message
+        data class Save(val name: String, val yaml: String) : Message
     }
 
     /** Null for anything that is not one whole, well formed message. */
@@ -33,6 +47,9 @@ object HelperProtocol {
         val message = when (input.readUnsignedByte()) {
             HELLO -> Message.Hello(input.readUnsignedByte(), text(input), text(input))
             KEY -> Message.Key(text(input), input.readBoolean()).takeIf { it.id in KEYS }
+            LIST -> Message.ListCutscenes
+            OPEN -> Message.Open(text(input)).takeIf { NAME.matches(it.name) }
+            SAVE -> Message.Save(text(input), text(input, MAX_FILE)).takeIf { NAME.matches(it.name) }
             else -> null
         }
         message?.takeIf { input.available() == 0 }
@@ -53,7 +70,39 @@ object HelperProtocol {
         return bytes.toByteArray()
     }
 
-    private fun text(input: DataInputStream): String {
+    /** The names of the cutscenes. */
+    fun cutscenes(names: List<String>): ByteArray = message(LIST) { out ->
+        varInt(out, names.size)
+        names.forEach { text(out, it) }
+    }
+
+    /** A cutscene's file; empty [yaml] when there is none by that name. */
+    fun file(name: String, yaml: String): ByteArray = message(OPEN) { out ->
+        text(out, name)
+        text(out, yaml)
+    }
+
+    /** What came of a save: with no [problems] it was saved and loaded. */
+    fun saved(name: String, ok: Boolean, problems: List<String>): ByteArray = message(SAVE) { out ->
+        text(out, name)
+        out.writeBoolean(ok)
+        varInt(out, problems.size.coerceAtMost(20))
+        problems.take(20).forEach { text(out, it.take(300)) }
+    }
+
+    private fun message(type: Int, write: (DataOutputStream) -> Unit): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).also { it.writeByte(type); write(it) }
+        return bytes.toByteArray()
+    }
+
+    private fun text(output: DataOutputStream, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        varInt(output, bytes.size)
+        output.write(bytes)
+    }
+
+    private fun text(input: DataInputStream, max: Int = MAX_TEXT * 3): String {
         var length = 0
         var shift = 0
         while (true) {
@@ -61,10 +110,9 @@ object HelperProtocol {
             length = length or ((byte and 0x7F) shl shift)
             if (byte and 0x80 == 0) break
             shift += 7
-            if (shift > 14) throw IOException("length too long")
+            if (shift > 21) throw IOException("length too long")
         }
-        // A character is at most 3 bytes here.
-        if (length > MAX_TEXT * 3) throw IOException("text too long")
+        if (length > max || length > input.available()) throw IOException("text too long")
         return String(ByteArray(length).also(input::readFully), Charsets.UTF_8)
     }
 
