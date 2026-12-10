@@ -16,6 +16,8 @@ class HelperMod(private val plugin: Repack) : Listener, PluginMessageListener {
         val held = HashSet<String>()
         var second = 0L
         var count = 0
+        var previewSecond = 0L
+        var previews = 0
     }
 
     private val clients = HashMap<UUID, Client>()
@@ -54,12 +56,28 @@ class HelperMod(private val plugin: Repack) : Listener, PluginMessageListener {
                 send(player, HelperProtocol.saved(read.name, ok, problems))
                 if (ok) plugin.logger.info("${player.name} saved the cutscene ${read.name} from the editor.")
             }
+            is HelperProtocol.Message.Preview -> if (mayEdit(player) && mayPreview(player)) {
+                val problems = plugin.cutscenes.preview(player, read.json, read.tick, read.playing)
+                if (problems.isNotEmpty()) send(player, HelperProtocol.previewProblems(problems))
+            }
+            HelperProtocol.Message.PreviewStop -> plugin.cutscenes.stopPreview(player)
             null -> {}
         }
     }
 
     /** Checked on every request: the hello only says what to show. A cutscene can run console commands, so editing is for admins. */
     private fun mayEdit(player: Player) = clients.containsKey(player.uniqueId) && player.hasPermission(RepackCommand.ADMIN)
+
+    /** Staging spawns entities, so only so many a second. */
+    private fun mayPreview(player: Player): Boolean {
+        val client = clients[player.uniqueId] ?: return false
+        val now = System.currentTimeMillis() / 1000
+        if (now != client.previewSecond) {
+            client.previewSecond = now
+            client.previews = 0
+        }
+        return ++client.previews <= MAX_PER_SECOND
+    }
 
     private fun send(player: Player, data: ByteArray) = player.sendPluginMessage(plugin, HelperProtocol.CHANNEL, data)
 

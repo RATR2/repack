@@ -20,6 +20,8 @@ object HelperProtocol {
     private const val LIST = 2
     private const val OPEN = 3
     private const val SAVE = 4
+    private const val PREVIEW = 5
+    private const val PREVIEW_STOP = 6
 
     /** A bit of the features: this player may use the cutscene editor. */
     const val FEATURE_EDITOR = 1
@@ -41,6 +43,8 @@ object HelperProtocol {
         data object ListCutscenes : Message
         data class Open(val name: String) : Message
         data class Save(val name: String, val yaml: String) : Message
+        data class Preview(val tick: Int, val playing: Boolean, val json: String?) : Message
+        data object PreviewStop : Message
     }
 
     /** Null for anything that is not one whole, well formed message. */
@@ -52,6 +56,8 @@ object HelperProtocol {
             LIST -> Message.ListCutscenes
             OPEN -> Message.Open(text(input)).takeIf { NAME.matches(it.name) }
             SAVE -> Message.Save(text(input), text(input, MAX_FILE)).takeIf { NAME.matches(it.name) }
+            PREVIEW -> Message.Preview(input.readInt(), input.readBoolean(), if (input.readBoolean()) text(input, MAX_FILE) else null)
+            PREVIEW_STOP -> Message.PreviewStop
             else -> null
         }
         message?.takeIf { input.available() == 0 }
@@ -94,6 +100,12 @@ object HelperProtocol {
         out.writeBoolean(ok)
         varInt(out, problems.size.coerceAtMost(20))
         problems.take(20).forEach { text(out, it.take(300)) }
+    }
+
+    /** What of a preview could not be shown. */
+    fun previewProblems(problems: List<String>): ByteArray = message(PREVIEW) { out ->
+        varInt(out, problems.size.coerceAtMost(10))
+        problems.take(10).forEach { text(out, it.take(300)) }
     }
 
     private fun message(type: Int, write: (DataOutputStream) -> Unit): ByteArray {

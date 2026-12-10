@@ -61,6 +61,14 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         var camera: Location? = null, var tick: Int = 0, var nextEvent: Int = 0, val actors: MutableList<ActorRuntime> = ArrayList(), var skipped: Boolean = false,
     )
 
+    /** What the editor is looking at: the actors of a cutscene, staged for one player who is not locked or moved. */
+    private class Preview(var session: Session, var json: String) {
+        var playing = false
+        var applied = 0
+    }
+
+    private val previews = HashMap<UUID, Preview>()
+
     private val definitions = LinkedHashMap<String, Cutscene>()
     private val sessions = HashMap<UUID, Session>()
 
@@ -87,7 +95,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     fun start() {
         // Screen effects (shake, ripples, impact frames) are laid out from where the camera looks while a cutscene plays.
-        io.github.ratr2.repack.distortion.ScreenAnchor.camera = { player -> sessions[player.uniqueId]?.camera }
+        io.github.ratr2.repack.distortion.ScreenAnchor.camera = { player -> sessions[player.uniqueId]?.camera ?: previews[player.uniqueId]?.session?.camera }
         plugin.server.scheduler.runTaskTimer(plugin, Runnable(::tick), 1L, 1L)
     }
 
@@ -176,9 +184,78 @@ class CutsceneManager(private val plugin: Repack) : Listener {
         }
     }
 
+    /**
+     * Stages a cutscene at [tick] for the editor. [json] is given when it changed. While [playing] it runs on by itself, with the effects a viewer would
+     * get; commands, scripts and other plugins' actions are never run from a preview. Returns what could not be shown.
+     */
+    fun preview(player: Player, json: String?, tick: Int, playing: Boolean): List<String> {
+        if (isPlaying(player)) return emptyList()
+        val known = previews[player.uniqueId]
+        val text = json ?: known?.json ?: return emptyList()
+        var preview = known
+        val problems = ArrayList<String>()
+        // Going back past an actor event is done by staging them again; otherwise they only move.
+        val rewound = known != null && known.session.cutscene.events.take(known.applied).any { it.at > tick && it.config.contains("actor") }
+        if (preview == null || text != preview.json || rewound) {
+            val cutscene = try {
+                val yaml = YamlConfiguration().apply { loadFromString(CutsceneJson.canonical(text)) }
+                // A cutscene with no camera key yet still has its actors to look at.
+                if (yaml.getMapList("camera").isEmpty()) yaml.set("camera", listOf(mapOf("at" to 0, "pos" to listOf(0, 0, 0))))
+                CutsceneParser.parse("preview", yaml).also { problems += it.problems }.cutscene
+            } catch (e: Exception) {
+                problems += e.message.orEmpty()
+                null
+            }
+            if (cutscene == null) return problems
+            val origin = originOf(cutscene, player) ?: return listOf("Its world is not loaded.")
+            if (origin.world != player.world) return listOf("Go to its world to see its actors.")
+            stopPreview(player)
+            val saved = Saved(player.gameMode, player.allowFlight, player.isFlying, false, player.walkSpeed, player.flySpeed, null, player.location.clone())
+            val session = Session(cutscene, saved, origin, ScreenCameraIds.next())
+            preview = Preview(session, text)
+            previews[player.uniqueId] = preview
+            startActors(player, session)
+            val shown = session.actors.map { it.spec.name }.toSet()
+            cutscene.actors.filter { it.name !in shown }.forEach { problems += "Not shown: ${it.name}${it.model?.let { m -> " (model $m)" }.orEmpty()}. The server console says why." }
+        }
+        if (tick < preview.session.tick) preview.applied = preview.session.cutscene.events.count { it.at <= tick }
+        preview.playing = playing
+        stage(player, preview, tick.coerceIn(0, preview.session.cutscene.length), effects = false)
+        return problems
+    }
+
+    fun stopPreview(player: Player) {
+        val preview = previews.remove(player.uniqueId) ?: return
+        preview.session.actors.forEach { it.remove() }
+        if (preview.session.cutscene.bodyDouble && player.isOnline) player.updateInventory()
+    }
+
+    /** Puts a preview at a tick: the actors where they are then, and every event up to it that has not been applied. */
+    private fun stage(player: Player, preview: Preview, tick: Int, effects: Boolean) {
+        val session = preview.session
+        val cutscene = session.cutscene
+        session.tick = tick
+        val at = worldPose(cutscene, session.origin, CameraPath.at(cutscene.camera, cutscene.spline, tick.toDouble()))
+        session.camera = Location(session.origin.world, at.x, at.y, at.z, at.yaw, at.pitch)
+        moveActors(session, tick)
+        while (preview.applied < cutscene.events.size && cutscene.events[preview.applied].at <= tick) {
+            val event = cutscene.events[preview.applied++]
+            for (key in event.config.getKeys(false)) {
+                // Scrubbing only changes the actors; sounds, titles and shakes come when it plays.
+                if (key != "actor" && !(effects && key in PREVIEW_EFFECTS)) continue
+                try {
+                    action(player, session, key, event.config.get(key), event.config)
+                } catch (e: Exception) {
+                    plugin.logger.warning("Cutscene preview, tick ${event.at}, $key: ${e.message}")
+                }
+            }
+        }
+    }
+
     /** Starts a cutscene for a player. Returns what is wrong, or null when it started. */
     fun play(player: Player, name: String): String? {
         val cutscene = get(name) ?: return "There is no cutscene called $name."
+        stopPreview(player)
         if (isPlaying(player)) return "${player.name} is already in a cutscene."
         if (!player.isOnline || player.isDead) return "${player.name} cannot watch one right now."
         if (plugin.isLoadingHeld(player) || plugin.limbo.isInLimbo(player)) return "${player.name}'s pack is still loading."
@@ -217,6 +294,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     fun stopAll() {
         for (id in sessions.keys.toList()) Bukkit.getPlayer(id)?.let { runCatching { finish(it, skipped = true) } }
         sessions.clear()
+        for (id in previews.keys.toList()) Bukkit.getPlayer(id)?.let { runCatching { stopPreview(it) } }
     }
 
     private fun originOf(cutscene: Cutscene, player: Player): Location? {
@@ -256,6 +334,13 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     }
 
     private fun tick() {
+        for ((id, preview) in previews.entries.toList()) {
+            val player = Bukkit.getPlayer(id) ?: continue
+            if (!preview.playing) continue
+            val next = preview.session.tick + 1
+            if (next > preview.session.cutscene.length) preview.playing = false
+            else stage(player, preview, next, effects = true)
+        }
         for (id in sessions.keys.toList()) {
             val session = sessions[id] ?: continue
             val player = Bukkit.getPlayer(id)
@@ -494,7 +579,11 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     }
 
     @EventHandler
+    fun onWorldChange(event: org.bukkit.event.player.PlayerChangedWorldEvent) = stopPreview(event.player)
+
+    @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
+        stopPreview(event.player)
         val session = sessions[event.player.uniqueId] ?: return
         // They are leaving: only what is saved with them needs undoing, there is nobody to send packets to.
         sessions.remove(event.player.uniqueId)
@@ -514,6 +603,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
     }
 
     private companion object {
+        val PREVIEW_EFFECTS = setOf("shake", "impact", "sound", "message", "title")
         const val MAX_EDIT_BYTES = 200_000L
         const val TELEPORT_DURATION = 10
         const val GROUND_REACH = 3.0
