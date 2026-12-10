@@ -46,8 +46,8 @@ class HelperMod(private val plugin: Repack) : Listener, PluginMessageListener {
                 send(player, HelperProtocol.hello(plugin.description.version, features))
             }
             is HelperProtocol.Message.Key -> key(player, read)
-            HelperProtocol.Message.ListCutscenes -> if (mayEdit(player)) send(player, HelperProtocol.cutscenes(plugin.cutscenes.ids))
-            is HelperProtocol.Message.Open -> if (mayEdit(player)) send(player, HelperProtocol.file(read.name, plugin.cutscenes.source(read.name).orEmpty()))
+            HelperProtocol.Message.ListCutscenes -> if (mayEdit(player)) player.location.let { at -> send(player, HelperProtocol.cutscenes(player.world.name, at.x, at.y, at.z, plugin.cutscenes.ids)) }
+            is HelperProtocol.Message.Open -> if (mayEdit(player)) send(player, HelperProtocol.file(read.name, plugin.cutscenes.json(read.name).orEmpty()))
             is HelperProtocol.Message.Save -> if (mayEdit(player)) {
                 val (ok, problems) = plugin.cutscenes.save(read.name, read.yaml)
                 send(player, HelperProtocol.saved(read.name, ok, problems))

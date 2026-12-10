@@ -120,16 +120,26 @@ class CutsceneManager(private val plugin: Repack) : Listener {
 
     private fun fileOf(name: String): File? = listOf("yml", "yaml").map { File(folder, "$name.$it") }.firstOrNull { it.isFile }
 
-    /** The text of a cutscene's file, or null. */
-    fun source(name: String): String? = fileOf(name)?.takeIf { it.length() <= HelperProtocol.MAX_FILE }?.readText()
+    /** A cutscene's file as JSON, for the editor; null when there is none, or it cannot be read, or it is too big to send back. */
+    fun json(name: String): String? {
+        val file = fileOf(name)?.takeIf { it.length() <= HelperProtocol.MAX_FILE } ?: return null
+        return try {
+            CutsceneJson.of(YamlConfiguration().apply { load(file) })
+        } catch (e: Exception) {
+            plugin.logger.warning("Cutscene $name could not be read for the editor: ${e.message}")
+            null
+        }
+    }
 
     /**
      * Writes a cutscene from the editor and reads the files again. Nothing is written when the text does not make a cutscene; the file it replaces is
      * kept in `backups/cutscenes`. Returns whether it was saved, and what is wrong with it.
      */
     fun save(name: String, text: String): Pair<Boolean, List<String>> {
+        // The editor sends JSON, which reads as YAML; it is written back out as ordinary YAML.
+        val yaml = YamlConfiguration()
         val parsed = try {
-            CutsceneParser.parse(name, YamlConfiguration().apply { loadFromString(text) })
+            CutsceneParser.parse(name, yaml.apply { loadFromString(text) })
         } catch (e: Exception) {
             return false to listOf("$name: ${e.message}")
         }
@@ -138,7 +148,7 @@ class CutsceneManager(private val plugin: Repack) : Listener {
             folder.mkdirs()
             val old = fileOf(name)
             old?.copyTo(File(File(plugin.backupsFolder, "cutscenes").apply { mkdirs() }, old.name), overwrite = true)
-            (old ?: File(folder, "$name.yml")).writeText(text)
+            (old ?: File(folder, "$name.yml")).writeText(yaml.saveToString())
             load()
             true to parsed.problems
         } catch (e: java.io.IOException) {

@@ -70,16 +70,20 @@ object HelperProtocol {
         return bytes.toByteArray()
     }
 
-    /** The names of the cutscenes. */
-    fun cutscenes(names: List<String>): ByteArray = message(LIST) { out ->
+    /** The names of the cutscenes, and where the player is: a cutscene made in the editor belongs to a world. */
+    fun cutscenes(world: String, x: Double, y: Double, z: Double, names: List<String>): ByteArray = message(LIST) { out ->
+        text(out, world)
+        out.writeDouble(x)
+        out.writeDouble(y)
+        out.writeDouble(z)
         varInt(out, names.size)
         names.forEach { text(out, it) }
     }
 
-    /** A cutscene's file; empty [yaml] when there is none by that name. */
-    fun file(name: String, yaml: String): ByteArray = message(OPEN) { out ->
+    /** A cutscene as JSON; empty [json] when there is none by that name. */
+    fun file(name: String, json: String): ByteArray = message(OPEN) { out ->
         text(out, name)
-        text(out, yaml)
+        text(out, json)
     }
 
     /** What came of a save: with no [problems] it was saved and loaded. */
