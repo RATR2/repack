@@ -184,7 +184,11 @@ class PackSender(
     /** Some effects only show with Fabulous! graphics on this player's client version: they are told once a session, a few seconds after their pack has loaded. */
     private fun tellAboutFabulous(playerId: UUID) {
         plugin.server.scheduler.runTaskLater(plugin, Runnable {
-            plugin.server.getPlayer(playerId)?.let { plugin.notices.send(it, Notices.FABULOUS) }
+            // The client mod (0.2 and newer) runs the effects without Fabulous graphics, so its players are not asked to turn it on.
+            plugin.server.getPlayer(playerId)?.let {
+                val mod = plugin.helperMod.versionOf(it)
+                if (mod == null || mod.startsWith("0.1.")) plugin.notices.send(it, Notices.FABULOUS)
+            }
         }, FABULOUS_DELAY_TICKS)
     }
 

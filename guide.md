@@ -403,7 +403,7 @@ A plugin that draws a HUD in text (moved to the corners by text rules, with anim
 
 ## Client mod
 
-Repack has an optional Fabric client mod. Nothing needs it. With it, players get four unbound keys (Controls, "Repack") that a server can use: Skript `on repack key press of "1":` and `on repack key release of "1":`, or the Bukkit `RepackKeybindEvent`. `RepackAPI.helperModVersion(player)` says whether a player has it.
+Repack has an optional Fabric client mod. Nothing needs it. Before 26.3 (1.21.11, 26.1, 26.2) it also runs the shake, ripples and impact frames without Fabulous graphics. With it, players get four unbound keys (Controls, "Repack") that a server can use: Skript `on repack key press of "1":` and `on repack key release of "1":`, or the Bukkit `RepackKeybindEvent`. `RepackAPI.helperModVersion(player)` says whether a player has it.
 
 ### Cutscene editor
 
