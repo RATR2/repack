@@ -25,6 +25,8 @@ class SkyboxDefinition(
     val biomes: Set<String>,
     val permission: String?,
     val code: Int,
+    /** Drawn at the far plane (see SkyboxShaders.far), so nothing the game draws is hidden behind it. */
+    val far: Boolean = false,
 ) {
     val specificity: Int get() = listOf(dimensions, worlds, biomes).count { it.isNotEmpty() } + if (permission != null) 1 else 0
 

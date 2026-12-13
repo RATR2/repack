@@ -14,6 +14,10 @@ priority: 100
 # How much the fog of the game covers it, 0 (not at all) to 1 (like anything far away).
 fog: 0.25
 
+# true: draw it at the far plane, so nothing the game draws (far terrain from other mods, clouds) is hidden behind it. Not tried on every client: switch it on for
+# one sky and look.
+# far: false
+
 # Where it shows. Everything that is not empty has to match. With nothing here it shows everywhere, as long as nothing better fits.
 when:
   dimensions: []        # for example [minecraft:the_end]

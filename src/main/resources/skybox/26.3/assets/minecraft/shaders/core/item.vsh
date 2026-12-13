@@ -37,6 +37,7 @@ layout(location = 8) out vec4 baseColor;
 layout(location = 6) out vec2 texCoordGlint;
 #endif
 
+/*REPACK_SKY_FAR_DECLARE*/
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     vertexPosition = Position;
@@ -60,4 +61,5 @@ void main() {
     texCoordGlint = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
     #endif
     #endif
+    /*REPACK_SKY_FAR_APPLY*/
 }

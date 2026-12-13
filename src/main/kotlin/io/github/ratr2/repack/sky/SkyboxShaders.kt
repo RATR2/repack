@@ -22,6 +22,8 @@ object SkyboxShaders {
 
     private const val FUNCTIONS_MARKER = "/*REPACK_SKY_FUNCTIONS*/"
     private const val BRANCH_MARKER = "/*REPACK_SKY_BRANCH*/"
+    private const val FAR_DECLARE_MARKER = "/*REPACK_SKY_FAR_DECLARE*/"
+    private const val FAR_APPLY_MARKER = "/*REPACK_SKY_FAR_APPLY*/"
 
     private fun core(era: PackEra) = if (era.id.startsWith("1.21")) "rendertype_item_entity_translucent_cull" else "item"
 
@@ -34,10 +36,32 @@ object SkyboxShaders {
         val folder = "/skybox/${era.id}/$base"
         val fragment = read("$folder.fsh")
         check(FUNCTIONS_MARKER in fragment && BRANCH_MARKER in fragment) { "The sky template of ${era.id} lost its markers." }
+        val vertex = read("$folder.vsh")
+        check(FAR_DECLARE_MARKER in vertex && FAR_APPLY_MARKER in vertex) { "The sky vertex template of ${era.id} lost its markers." }
+        val far = skies.filter { it.far }
         return mapOf(
-            "$base.vsh" to read("$folder.vsh").toByteArray(Charsets.UTF_8),
+            "$base.vsh" to vertex.replace(FAR_DECLARE_MARKER, farDeclare(far)).replace(FAR_APPLY_MARKER, farApply(era, skies.size, far)).toByteArray(Charsets.UTF_8),
             "$base.fsh" to fragment.replace(FUNCTIONS_MARKER, functions(skies)).replace(BRANCH_MARKER, branch(era, skies)).toByteArray(Charsets.UTF_8),
         )
+    }
+
+    internal fun farDeclare(far: List<SkyboxDefinition>): String =
+        if (far.isEmpty()) "" else "uniform sampler2D Sampler0;\n\nbool skyFar(int code) {\n    return ${far.joinToString(" || ") { "code == ${it.code}" }};\n}\n"
+
+    /**
+     * The depth of a sky that asks for it is moved to the far plane, so it is behind everything else. The sprite's first texel (every vertex of such a sky points at it, see
+     * assets) holds the sky code. From 26.2 the depth is reversed (far is 0), and where the device takes 0 to 1 the far plane is w times a millionth.
+     */
+    internal fun farApply(era: PackEra, count: Int, far: List<SkyboxDefinition>): String {
+        if (far.isEmpty()) return ""
+        val depth = if (era.id == "26.2" || era.id == "26.3") "#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE\n            gl_Position.z = gl_Position.w * 0.000001;\n#else\n            gl_Position.z = -gl_Position.w * 0.999999;\n#endif" else "gl_Position.z = gl_Position.w * 0.999999;"
+        return """{
+        float skyAlpha = textureLod(Sampler0, UV0, 0.0).a * 255.0;
+        int farCode = int(round(skyAlpha));
+        if (farCode >= 1 && farCode <= $count && abs(skyAlpha - float(farCode)) < 0.01 && skyFar(farCode) && length(Position) > 16.0) {
+            $depth
+        }
+    }"""
     }
 
     internal fun functions(skies: List<SkyboxDefinition>): String = buildString {
@@ -168,7 +192,7 @@ vec3 skyPicture(vec3 dir, vec2 imageSize) {
             }
             files["assets/repack/textures/block/sky/${sky.id}.png"] = texture
             // A picture sky is read from the top left corner of its sprite, so the faces only cover a speck of it.
-            val uv = if (sky.source is SkySource.Texture) "[0, 0, 0.001, 0.001]" else "[0, 0, 16, 16]"
+            val uv = if (sky.source is SkySource.Texture || sky.far) "[0, 0, 0.001, 0.001]" else "[0, 0, 16, 16]"
             val faces = listOf("north", "east", "south", "west", "up", "down").joinToString(", ") { """"$it": {"uv": $uv, "texture": "#0", "tintindex": 0}""" }
             files["assets/repack/models/block/sky/${sky.id}.json"] = """{
   "textures": {"0": "repack:block/sky/${sky.id}", "particle": "repack:block/sky/${sky.id}"},

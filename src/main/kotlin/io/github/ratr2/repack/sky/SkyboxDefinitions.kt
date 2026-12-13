@@ -48,7 +48,7 @@ object SkyboxDefinitions {
             }
         }
         val definitions = parsed.sortedBy { it.id }.take(MAX_SKYBOXES).mapIndexed { index, p ->
-            SkyboxDefinition(p.id, p.source, p.priority, p.fog, p.dimensions, p.worlds, p.biomes, p.permission, index + 1)
+            SkyboxDefinition(p.id, p.source, p.priority, p.fog, p.dimensions, p.worlds, p.biomes, p.permission, index + 1, p.far)
         }
         if (parsed.size > MAX_SKYBOXES) errors += "There can be at most $MAX_SKYBOXES skyboxes; ${parsed.drop(MAX_SKYBOXES).joinToString { it.id }} were left out."
         return LoadedSkyboxes(definitions, errors)
@@ -56,7 +56,7 @@ object SkyboxDefinitions {
 
     private class Parsed(
         val id: String, val source: SkySource, val priority: Int, val fog: Double,
-        val dimensions: Set<String>, val worlds: Set<String>, val biomes: Set<String>, val permission: String?,
+        val dimensions: Set<String>, val worlds: Set<String>, val biomes: Set<String>, val permission: String?, val far: Boolean,
     )
 
     private class SkyboxException(message: String) : Exception(message)
@@ -84,7 +84,7 @@ object SkyboxDefinitions {
         fun names(key: String) = `when`?.getStringList(key).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         return Parsed(
             id, source, priority, fog, names("dimensions").mapTo(HashSet()) { if (':' in it) it else "minecraft:$it" }, names("worlds"),
-            names("biomes").mapTo(HashSet()) { if (':' in it) it else "minecraft:$it" }, yaml.getString("permission")?.trim()?.takeIf { it.isNotEmpty() },
+            names("biomes").mapTo(HashSet()) { if (':' in it) it else "minecraft:$it" }, yaml.getString("permission")?.trim()?.takeIf { it.isNotEmpty() }, yaml.getBoolean("far", false),
         )
     }
 

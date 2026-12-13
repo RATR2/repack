@@ -26,6 +26,7 @@ out vec2 texCoord0;
 out vec3 vertexPosition;
 out vec4 baseColor;
 
+/*REPACK_SKY_FAR_DECLARE*/
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     vertexPosition = Position;
@@ -39,4 +40,5 @@ void main() {
     overlayColor = texelFetch(Sampler1, UV1, 0);
 
     texCoord0 = UV0;
+    /*REPACK_SKY_FAR_APPLY*/
 }

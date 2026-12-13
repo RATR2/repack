@@ -24,6 +24,7 @@ out vec4 baseColor;
 out vec2 texCoord1;
 out vec2 texCoord2;
 
+/*REPACK_SKY_FAR_DECLARE*/
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     vertexPosition = Position;
@@ -35,4 +36,5 @@ void main() {
     texCoord0 = UV0;
     texCoord1 = UV1;
     texCoord2 = UV2;
+    /*REPACK_SKY_FAR_APPLY*/
 }
