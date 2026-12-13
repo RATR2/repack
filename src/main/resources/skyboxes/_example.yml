@@ -37,3 +37,11 @@ when:
 #   color = skyGradient(vec3(0.2, 0.4, 0.9), vec3(0.8, 0.9, 1.0), dir);
 # A mistake in the GLSL is only found by the player's game when it loads the pack, so try a new sky on one client first.
 # #version, #include and main are not allowed.
+
+# ---- A sky of whole functions (.sky) ----
+# A .sky file is pasted as it is, so it can declare its own functions, constants and structs (give them names of their own, such as a shared prefix: they
+# share one shader with every other sky and the game's items). It must define the entry, which is called with the same dir, skyTime, skyHeight and skyAnim
+# as above and returns the finished color, 0 to 1:
+#   vec3 skyEntry(vec3 dir, float skyTime, float skyHeight, float skyAnim) { ... }
+# It can be up to 256 KB. Name it `<id>.sky` beside `<id>.yml`, or `source: name.sky`. The same words are not allowed as in a .glsl file.
+

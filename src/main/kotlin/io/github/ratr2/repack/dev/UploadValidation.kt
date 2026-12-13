@@ -31,6 +31,7 @@ object UploadValidation {
         return when (kind) {
             UploadKind.MODEL -> modelProblems(name, bytes)
             UploadKind.SKYBOX_SHADER -> text(bytes)?.let { code -> listOfNotNull(SkyboxDefinitions.shaderProblem(code)) } ?: notText()
+            UploadKind.SKYBOX_FUNCTIONS -> text(bytes)?.let { code -> listOfNotNull(SkyboxDefinitions.shaderProblem(code, whole = true)) } ?: notText()
             UploadKind.SKYBOX_IMAGE -> picture(bytes) { w, h -> SkyboxDefinitions.pictureProblem(w, h) }
             UploadKind.GUI_PICTURE -> picture(bytes) { w, h -> if (w > MAX_GUI_PICTURE_SIDE || h > MAX_GUI_PICTURE_SIDE) "it is $w by $h: at most $MAX_GUI_PICTURE_SIDE on each side." else null }
             UploadKind.IMPACT, UploadKind.SKYBOX, UploadKind.GUI, UploadKind.ITEM -> yaml(kind, name, bytes, existing, models, materials)

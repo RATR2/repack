@@ -49,6 +49,7 @@ object SkyboxShaders {
                     append(source.code.trim('\n').lines().joinToString("\n") { "    $it" })
                     append("\n    return color;\n}\n")
                 }
+                is SkySource.Functions -> append("\n#define skyEntry sky_${sky.code}\n${source.code.trim('\n')}\n#undef skyEntry\n")
                 is SkySource.Texture -> {
                     append("\nvec3 sky_${sky.code}(vec3 dir, float skyTime, float skyHeight, float skyAnim) {\n    return skyPicture(dir, vec2(${source.width}.0, ${source.height}.0));\n}\n")
                 }
@@ -163,7 +164,7 @@ vec3 skyPicture(vec3 dir, vec2 imageSize) {
         for (sky in skies) {
             val texture = when (val source = sky.source) {
                 is SkySource.Texture -> coded(source.png, sky.code)
-                is SkySource.Shader -> plain(sky.code)
+                is SkySource.Shader, is SkySource.Functions -> plain(sky.code)
             }
             files["assets/repack/textures/block/sky/${sky.id}.png"] = texture
             // A picture sky is read from the top left corner of its sprite, so the faces only cover a speck of it.

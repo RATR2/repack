@@ -4,6 +4,9 @@ sealed interface SkySource {
     class Texture(val png: ByteArray, val width: Int, val height: Int) : SkySource
 
     class Shader(val code: String) : SkySource
+
+    /** A .sky file: whole GLSL functions, ending in the entry `vec3 skyEntry(vec3 dir, float skyTime, float skyHeight, float skyAnim)`. */
+    class Functions(val code: String) : SkySource
 }
 
 /**

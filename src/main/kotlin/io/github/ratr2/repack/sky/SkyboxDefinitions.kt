@@ -18,6 +18,7 @@ object SkyboxDefinitions {
     private const val MAX_PICTURE_SIDE = 8192
     private const val MAX_PICTURE_PIXELS = 8192L * 4096
     private const val MAX_SHADER_BYTES = 64 * 1024
+    const val MAX_FUNCTIONS_BYTES = 256 * 1024
 
     private val FORBIDDEN = listOf("gl_Position", "gl_FragDepth")
     private val DIRECTIVE = Regex("#\\s*(version|extension|include|moj_import)")
@@ -63,8 +64,8 @@ object SkyboxDefinitions {
     private fun parse(id: String, yaml: ConfigurationSection, folder: File, builtin: (String) -> String?): Parsed {
         val named = yaml.getString("source")?.trim()?.takeIf { it.isNotEmpty() }
         val source = when {
-            named == null -> listOf("$id.png", "$id.glsl").map { File(folder, it) }.firstOrNull { it.isFile }?.let { sourceOf(it) }
-                ?: throw SkyboxException("there is no $id.png or $id.glsl next to it; name the file in `source`.")
+            named == null -> listOf("$id.png", "$id.glsl", "$id.sky").map { File(folder, it) }.firstOrNull { it.isFile }?.let { sourceOf(it) }
+                ?: throw SkyboxException("there is no $id.png, $id.glsl or $id.sky next to it; name the file in `source`.")
             BUILTIN.matches(named) -> {
                 val name = BUILTIN.matchEntire(named)!!.groupValues[1]
                 SkySource.Shader(checkShader(builtin(name) ?: throw SkyboxException("there is no bundled sky called '$name'. They are: ${BUNDLED.joinToString()}.")))
@@ -104,18 +105,21 @@ object SkyboxDefinitions {
             SkySource.Texture(bytes, image.width, image.height)
         }
         "glsl" -> SkySource.Shader(checkShader(file.readText()))
-        else -> throw SkyboxException("${file.name} must be a .png or a .glsl file.")
+        "sky" -> SkySource.Functions(checkShader(file.readText(), whole = true))
+        else -> throw SkyboxException("${file.name} must be a .png, a .glsl or a .sky file.")
     }
 
-    private fun checkShader(code: String): String {
+    private fun checkShader(code: String, whole: Boolean = false): String {
+        val limit = if (whole) MAX_FUNCTIONS_BYTES else MAX_SHADER_BYTES
+        val what = if (whole) "the functions" else "the statements that work out the color"
         if (code.isBlank()) throw SkyboxException("the shader is empty.")
-        if (code.toByteArray().size > MAX_SHADER_BYTES) throw SkyboxException("the shader is longer than ${MAX_SHADER_BYTES / 1024} KB.")
+        if (code.toByteArray().size > limit) throw SkyboxException("the shader is longer than ${limit / 1024} KB.")
         // Comments are taken out first: what is left is what the game compiles, and a comment may say anything.
         val stripped = withoutComments(code) ?: throw SkyboxException("the shader has a /* comment that is never closed.")
-        DIRECTIVE.find(stripped)?.let { throw SkyboxException("the shader may not contain '${it.value}': it is only the statements that work out the color, see _example.yml.") }
-        if (MAIN.containsMatchIn(stripped)) throw SkyboxException("the shader may not contain 'void main': it is only the statements that work out the color, see _example.yml.")
-        FORBIDDEN.firstOrNull { it in stripped }?.let { throw SkyboxException("the shader may not contain '$it': it is only the statements that work out the color, see _example.yml.") }
-        // The code is pasted into a function: a brace that closes more than it opens, or one left open, would break the shader of every client.
+        DIRECTIVE.find(stripped)?.let { throw SkyboxException("the shader may not contain '${it.value}': it is only $what, see _example.yml.") }
+        if (MAIN.containsMatchIn(stripped)) throw SkyboxException("the shader may not contain 'void main': it is only $what, see _example.yml.")
+        FORBIDDEN.firstOrNull { it in stripped }?.let { throw SkyboxException("the shader may not contain '$it': it is only $what, see _example.yml.") }
+        // The code is pasted into a shader: a brace that closes more than it opens, or one left open, would break the shader of every client.
         var depth = 0
         for (c in stripped) {
             if (c == '{') depth++ else if (c == '}') depth--
@@ -162,8 +166,8 @@ object SkyboxDefinitions {
     }
 
     /** What is wrong with a shader file's text, or null: the same checks the loader makes. */
-    fun shaderProblem(code: String): String? = try {
-        checkShader(code)
+    fun shaderProblem(code: String, whole: Boolean = false): String? = try {
+        checkShader(code, whole)
         null
     } catch (e: SkyboxException) {
         e.message
