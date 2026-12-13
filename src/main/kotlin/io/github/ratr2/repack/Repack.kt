@@ -130,6 +130,8 @@ class Repack : JavaPlugin() {
 
     lateinit var hud: io.github.ratr2.repack.hud.Hud
 
+    internal val hudOrNull: io.github.ratr2.repack.hud.Hud? get() = if (::hud.isInitialized) hud else null
+
     lateinit var hudBars: io.github.ratr2.repack.hud.HudBars
 
     lateinit var helperMod: io.github.ratr2.repack.mod.HelperMod

@@ -383,6 +383,71 @@ object RepackAPI {
     @JvmStatic
     fun helperModVersion(player: org.bukkit.entity.Player): String? = onMain(null as String?) { it.helperMod.versionOf(player) }
 
+    // ---- Sidebar and tab list ----
+
+    /**
+     * Shows [lines] (at most 15) under [title] as the sidebar of one player, under the [id] of the caller (start it with the plugin's name, `myplugin:stats`: it is
+     * cleared when that plugin disables). The newest content set wins over older plugins' and over `hud.sidebar` in config.yml, which need not be enabled. Components, so fonts and
+     * glyphs work. Safe from any thread. Returns false when the sidebar is off (another plugin or `hud` found using the scoreboard, see [sidebarAvailable]) or the player is offline.
+     */
+    @JvmStatic
+    fun setSidebar(player: org.bukkit.entity.Player, id: String, title: net.kyori.adventure.text.Component, lines: List<net.kyori.adventure.text.Component>): Boolean =
+        plugin?.hudOrNull?.setSidebar(ownerOf(id), player, id, title, lines) ?: false
+
+    /** [setSidebar] owned by [owner], so it is cleared when that plugin disables whatever the id is. */
+    @JvmStatic
+    fun setSidebar(owner: org.bukkit.plugin.Plugin, player: org.bukkit.entity.Player, id: String, title: net.kyori.adventure.text.Component, lines: List<net.kyori.adventure.text.Component>): Boolean =
+        plugin?.hudOrNull?.setSidebar(owner.name.lowercase(), player, id, title, lines) ?: false
+
+    @JvmStatic
+    fun clearSidebar(player: org.bukkit.entity.Player, id: String) {
+        plugin?.hudOrNull?.clearSidebar(player, id)
+    }
+
+    /** The tab list header and footer of one player, with the same rules as [setSidebar]. */
+    @JvmStatic
+    fun setTabHeaderFooter(player: org.bukkit.entity.Player, id: String, header: net.kyori.adventure.text.Component, footer: net.kyori.adventure.text.Component): Boolean =
+        plugin?.hudOrNull?.setTabHeaderFooter(ownerOf(id), player, id, header, footer) ?: false
+
+    @JvmStatic
+    fun setTabHeaderFooter(owner: org.bukkit.plugin.Plugin, player: org.bukkit.entity.Player, id: String, header: net.kyori.adventure.text.Component, footer: net.kyori.adventure.text.Component): Boolean =
+        plugin?.hudOrNull?.setTabHeaderFooter(owner.name.lowercase(), player, id, header, footer) ?: false
+
+    @JvmStatic
+    fun clearTabHeaderFooter(player: org.bukkit.entity.Player, id: String) {
+        plugin?.hudOrNull?.clearTabHeaderFooter(player, id)
+    }
+
+    /** How [player] appears in everyone's tab list, with the same rules as [setSidebar]. */
+    @JvmStatic
+    fun setTabName(player: org.bukkit.entity.Player, id: String, name: net.kyori.adventure.text.Component): Boolean =
+        plugin?.hudOrNull?.setTabName(ownerOf(id), player, id, name) ?: false
+
+    @JvmStatic
+    fun setTabName(owner: org.bukkit.plugin.Plugin, player: org.bukkit.entity.Player, id: String, name: net.kyori.adventure.text.Component): Boolean =
+        plugin?.hudOrNull?.setTabName(owner.name.lowercase(), player, id, name) ?: false
+
+    @JvmStatic
+    fun clearTabName(player: org.bukkit.entity.Player, id: String) {
+        plugin?.hudOrNull?.clearTabName(player, id)
+    }
+
+    /** Whether Repack can show a sidebar: false when another plugin uses the scoreboard (and `hud.ignore-conflicts` is off). */
+    @JvmStatic
+    fun sidebarAvailable(): Boolean = plugin?.hudOrNull?.sidebarAvailable() ?: false
+
+    @JvmStatic
+    fun tabListAvailable(): Boolean = plugin?.hudOrNull?.tabListAvailable() ?: false
+
+    /** What switched the sidebar or tab list off, as a sentence, or null when it is available. */
+    @JvmStatic
+    fun sidebarUnavailableReason(): String? = plugin?.hudOrNull?.sidebarDisabledBy ?: if (plugin == null) "Repack is not running." else null
+
+    @JvmStatic
+    fun tabListUnavailableReason(): String? = plugin?.hudOrNull?.tablistDisabledBy ?: if (plugin == null) "Repack is not running." else null
+
+    private fun ownerOf(id: String): String? = id.substringBefore(':', "").lowercase().ifEmpty { null }
+
     // ---- HUD bars ----
 
     /**
